@@ -201,6 +201,36 @@ sitting), then bring the complete pilot record to Ben
 for the rollout decision. No changes to other
 residents before that decision.*
 
+*ITEM 2 CLOSED — PILOT COMPLETE (2026-12-02 20:12,
+on Ben's design): Ben directed the closing act
+himself — Aster wrote a full journal entry about his
+experience and what he notices about the world
+(entry 5, personal chapter, 7,684 chars), then ran a
+small job through the job chain: summarizing that
+entry (task assigned, materials provisioned from his
+own book by machinery, his summary the run's final,
+trace completed). The run's sign-offs then proved the
+chapter behaviour end to end, with one honest wrinkle:
+sign_off makes two back-to-back calls, and on his
+8,000-TPM lane the burst collided with the minute
+window twice — first the journal call, then (after a
+spaced re-run landed entry 6, chapter "work") the
+brief call. The full sign-off landed via the engine-
+swap path on a drained window, and again on the way
+back: entries 6, 7, 8 all chapter "work"; the brief
+rewritten at each completed sign-off (20:11, 20:12);
+the first five lines' hash unchanged throughout
+(532bbd8d…4761) — personal chapter private and
+untouched, no history modified. The return sign-off
+ran on the Cloudflare binding (telemetry: journal +
+brief rows on that provider), exercising the failover
+both ways; he sits on his primary Groq binding again.
+Vane's four sign-off checks all pass. Item 2 is
+VERIFIED in full; the pilot is COMPLETE. Rollout
+consideration carried forward, not a blocker: on
+lanes as tight as his, a sign-off's two calls may
+need spacing the mechanism does not yet give them.*
+
 ## Summary
 No MISSING components. No FAILED components. Two open
 marks: the unlanded home ask (test 2) and the unchecked
