@@ -242,3 +242,26 @@ sequence she has not yet had (the full personal
 entry, the tiny job, the sign-off with its
 work-chapter entry and brief) — in the rollout order
 after Gary and Ernie, per Ben's standing sequence.
+
+## R15 — "Exactly" means exactly (Ben, 2026-12-02 20:44–20:45 MST)
+
+Ben stopped the rollout and called the defect by
+name: Gary was given a mirror of Aster's machinery
+inside the old office runner, and a mirror is not the
+same method. His words: "The word exactly doesn't
+have any room for interpretation." The order "do
+exactly what you did for Aster" admits no
+equivalent-means reading and no fork: Gary — then
+Ernie, then Quill's completion — is seated in the
+server system itself, as a full resident, exactly as
+Aster is: a seat in residents.json, his standing and
+office chains loaded by the server, home through the
+server's private channel, work through the server's
+work path, journal, sign-off, and wake on the server's
+own machinery. His person carries over whole — name,
+binding, limits, house thread, office history, and
+the journal book begun tonight — migrated into the
+server's stores and verified line by line. The
+office.py mirror machinery built tonight is
+superseded for Gary and Ernie by this ruling; the
+entries it wrote are real and travel with him.

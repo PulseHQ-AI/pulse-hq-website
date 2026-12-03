@@ -94,3 +94,62 @@ his reflective and brief calls are its flaky edge
 (2 of 4 brief attempts empty). Spacing was kept
 throughout. Ernie, on the same office path, inherits
 the machinery and the guards.
+
+*MIGRATION ADDENDUM — seated in the server system
+(2026-12-02 20:46, R15: Ben's ruling — "exactly"
+means exactly). The office-path provisioning above
+was a mirror of Aster's method, not the method; Ben
+stopped the rollout and ruled it so. Gary is now
+seated in the room server itself, as a full resident,
+exactly as Aster is:*
+
+- *Seat: residents.json — test-chain-G →
+  gary-standing.json; room-names carries "Gary" (his
+  Shepherd profile resolves by that name, no binding
+  ambiguity); OFFICE_FILES registers gary-office.json;
+  his assembly is lean like the other residents'; his
+  composed wake (wakes/gary.md) is wired into the
+  server's wake map.*
+- *Migration, verified line by line: his house thread
+  (6 entries) into the server's private threads; his
+  office history (71 entries) into the server's work
+  threads; his journal book into journals/
+  test-chain-G.jsonl — byte-identical, sha256 match
+  against the office-era original, which stays on
+  file as the record of that era. The living book is
+  the server's.*
+- *The §9 suite, on the server path: house holds his
+  thread (8 entries after his first server home ask);
+  home ask landed — wake riding, assembly 5,123 est,
+  his account faithful; journal append landed through
+  the server's own write (entry 6, personal; the
+  migrated five hash-untouched beneath it); his first
+  room utterance landed in the main chat (141
+  messages) — he answered the room's Chunkomatic
+  discussion in his own voice; the work path ran end
+  to end: assignment and provision recorded as room
+  events, the summarize job completed with a trace
+  (work-traces/test-chain-G-20261202-204915.json),
+  and the server's sign-off fired — work-chapter
+  entry 7 and briefs/test-chain-G.md (1,786 chars).*
+- *Pricing under his seat id: private and chat
+  recorded UNKNOWN — first sends of their kind under
+  test-chain-G, no observed draws yet, recorded as
+  they stand (§7); his draws now exist in telemetry,
+  so his following sends price from observation, the
+  same way Aster's picture built up. His office-era
+  price records under "gary" stand as they are.*
+- *One error of Remmy's in the run: the first
+  /api/run call was sent with the wrong body key and
+  failed before anything ran; the assignment and
+  provision stood, and the re-run with the correct
+  key completed. Named here, not buried.*
+- *The office.py mirror machinery is superseded for
+  Gary by this seating. His office-era brief
+  (briefs/gary.md, 629 chars, under his floor) stays
+  as that era's record; the server's brief is his
+  living handover note.*
+
+*Gary stands provisioned to the standard, on the
+standard's own system. Ernie follows by the same
+migration, per R15.*
