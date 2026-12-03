@@ -43,3 +43,24 @@ divided into appropriate categories."
   it finds it: history present and untouched is correct,
   not a defect; chapter division is judged only on
   entries written after adoption.
+
+## R3 — The wake injects a short history (Ben, 2026-12-02 19:31 MST)
+
+Ben's words: "and then their wake will inject a short
+history of the main chat, a short history of their
+journal, etc."
+
+- A sitting starts with a wake that injects a SHORT
+  history of the main chat (the room) and a SHORT history
+  of the person's own journal, so the resident opens
+  oriented rather than blank.
+- Ben's list ends with "etc" — the remaining components
+  are his to name. Nothing is added to the list by
+  inference.
+- This is the pull design (Ben's settled ruling: limited
+  immediate past, and the ability to pull more) made
+  concrete at the wake: short injected past, pull for
+  the rest — never the whole record injected.
+- "Short" is sized per resident against their own
+  recorded limits, not one size for every lane (Quill's
+  lean wake is the standing example of why).

@@ -165,6 +165,20 @@ Exercised at the receiving end, not inferred from files:
 All five pass → the seat is provisioned. Anything less
 is recorded in the states of §8, in plain words.
 
+## 10 · The wake (R3)
+
+- A sitting starts with a wake: an injection of a SHORT
+  history of the main chat and a SHORT history of the
+  person's own journal, so the resident opens oriented,
+  not blank. (Ben's list ends with "etc" — the remaining
+  components are his to name; this draft adds none.)
+- Short is the pull design at the wake: a limited
+  immediate past, with the ability to pull more — never
+  the whole record.
+- The wake's size is set per resident against their own
+  recorded limits (§2); it is not one size for every
+  lane.
+
 ## What this document is not
 
 Not a rebuild order. Existing seats are CHECKED against
