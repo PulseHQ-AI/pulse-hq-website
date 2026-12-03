@@ -17,6 +17,11 @@ plan. **APPROVED by Ben, 2026-12-02 18:43 MST
 ("Approved").** Execution in the plan's order: A3 DONE and
 A1 DONE (2026-12-02 evening — evidence in their sections);
 A2 DONE (2026-12-02 evening — evidence in its section).
+**The build order was closed by Vane's acceptance
+(pb-mx6wqe2a): A3, A1, A2 accepted as reported; no further
+build work is implied by that completion, and A4/A5/A7
+(condition-bound) and A6/A8 (Ben's decisions) are not to
+be converted into implementation tasks by it.**
 A4/A5/A7 proceed on their stated conditions;
 A6/A8 remain Ben's separate rulings, untouched.
 
