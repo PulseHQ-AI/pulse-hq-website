@@ -64,7 +64,16 @@ the proven in-house pattern.
   resurrected it unattended through the sanctioned path —
   exactly one server process standing, room at 114, the
   +1 being the sanctioned "Room restored" machinery event.
-  Nothing lost.
+  Nothing lost. **The live-but-silent path was also
+  exercised** (2026-12-02, at Vane's evidence question,
+  pb-mx6wf5x7): the running server was frozen in place
+  (SIGSTOP — process alive, not answering); the hook's
+  next poll woke with "hung-or-slow", started no second
+  server, and never invoked the restart path (no new
+  snapshot exists from the window); the process was then
+  resumed (SIGCONT) and verified answering, room
+  unchanged at 114. Both paths now rest on exercise, not
+  structure alone.
 - **Trade:** none against live work; it jumps the queue
   because it is the only item that can lose work unattended.
 
