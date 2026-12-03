@@ -231,6 +231,22 @@ consideration carried forward, not a blocker: on
 lanes as tight as his, a sign-off's two calls may
 need spacing the mechanism does not yet give them.*
 
+*VANE'S FINAL VERDICT (pb-mx6zds1n, 2026-12-02):
+Item 2 ACCEPTED — the closing act exercised the
+actual lifecycle rather than manufacturing a sign-
+off, and the provider qualification was exercised
+with it (the mechanism follows the actual binding).
+PILOT VERDICT: COMPLETE — all four items carry
+receiving-end evidence. The sign-off burst
+collisions are classified a KNOWN OPERATIONAL
+LIMITATION, not a pilot failure, and must remain
+visible in the rollout decision: tight lanes may
+need spacing between the journal and brief calls;
+never silently assume a provider can sustain
+consecutive calls. The rollout is Ben's decision,
+with that limitation recorded; no rollout until he
+authorises it.*
+
 ## Summary
 No MISSING components. No FAILED components. Two open
 marks: the unlanded home ask (test 2) and the unchecked
