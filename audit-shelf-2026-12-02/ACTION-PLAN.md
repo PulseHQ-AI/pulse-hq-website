@@ -13,7 +13,11 @@ resume-test position stands, with two material amendments
 evidence) plus her carried-limitations rider (§9). Her
 earlier provisional observations (pb-mx6vs6mg) are
 superseded by that examination. Ben rules on the amended
-plan; nothing in it is authorised work yet.
+plan. **APPROVED by Ben, 2026-12-02 18:43 MST
+("Approved").** Execution in the plan's order: A3 DONE and
+A1 DONE (2026-12-02 evening — evidence in their sections);
+A2 next; A4/A5/A7 proceed on their stated conditions;
+A6/A8 remain Ben's separate rulings, untouched.
 
 **Out of scope, explicitly:** the frozen pricing build
 (accepted, Vane pb-mx6uetyb — no change); lane moves (held
@@ -47,6 +51,20 @@ the proven in-house pattern.
   supervised server's stdout/stderr and failures go, and
   that a failed restart leaves a visible record. No logging
   redesign — a destination and a record, nothing more.
+- **RESULT — DONE (2026-12-02 evening).** The keepalive
+  hook (`room-server-keepalive`, 120 s poll) is built and
+  enabled: no process → restore via restart-room.py only;
+  a process that exists but does not answer → wake, never
+  a second server; a lockfile prevents overlapping
+  restores. Logging verified first-hand: the running
+  server's stdout and stderr both go to server.log under
+  the sanctioned boot, and restart-room.py's verdict is
+  captured in the hook's log. Kill test passed: the server
+  was hard-killed at 113 messages (last id 367); the hook
+  resurrected it unattended through the sanctioned path —
+  exactly one server process standing, room at 114, the
+  +1 being the sanctioned "Room restored" machinery event.
+  Nothing lost.
 - **Trade:** none against live work; it jumps the queue
   because it is the only item that can lose work unattended.
 
@@ -100,6 +118,19 @@ are its only history.
   also has no repository — whether it joins the scope is
   Ben's call at ruling, listed here so the fact is in
   front of him.
+- **RESULT — DONE (2026-12-02 evening).** Three
+  repositories initialised, each with a baseline commit
+  tagged `baseline-2026-12-02`: `node-chain-app/` (843
+  files — code, chains, papers; live stores, backups and
+  journals excluded by ignore rules as records, not
+  source), `room-snapshot/`, and `node-chain-test/` (the
+  amendment's addition). The 83 backup directories were
+  inspected (61 MB) and left untouched — nothing deleted.
+  Recovery verified: all three cloned fresh to scratch,
+  key files byte-identical, and a deliberate break in the
+  scratch clone restored from the repo alone. The publish
+  gate's own code remains outside version control — Ben's
+  call, still open.
 - **Done when:** the baseline commit exists, a deliberate
   break in a scratch clone is recoverable from the repo
   alone, and the backup directories' role is redefined in
