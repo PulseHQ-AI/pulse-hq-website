@@ -153,3 +153,13 @@ out and then we can apply everyone to their template."
   unchecked room-kind pricing (§7), the summary wake
   mechanism (§10, R6/R7), and chapter-marked journal
   entries from adoption (§5, R1/R2).
+
+## R9 — The pilot scope is approved (Ben, 2026-12-02 19:51 MST)
+
+Ben's tap on the presented scope card: "Approve the
+Aster pilot scope." PILOT.md is approved as written —
+four items in order (pricing picture, chapter-marked
+entries, summary wake, landed home ask), the office-
+composes-the-summary design choice included. Next in
+the agreed order: Vane examines the approved paper;
+implementation proceeds only after her examination.

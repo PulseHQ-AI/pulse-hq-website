@@ -2,9 +2,11 @@
 
 *Drafted by Remmy, 2026-12-02, under R8 (Aster is the
 pilot seat). Every item traces to the approved standard
-(PACKAGE.md). Nothing here is built until Ben taps;
-Vane examines the paper after his approval, in the
-usual order.*
+(PACKAGE.md). **APPROVED by Ben, 2026-12-02 19:51 MST**
+(his tap: "Approve the Aster pilot scope"). Vane
+examines the approved paper next; implementation
+proceeds only after her examination, in the usual
+order.*
 
 ## Purpose
 
