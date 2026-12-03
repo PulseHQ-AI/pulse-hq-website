@@ -131,3 +131,25 @@ than 200 lines."
 - The whole wake summary is capped at **200 lines** —
   a ceiling, not a target; a resident whose own limits
   (§2 of the standard) allow less gets less.
+
+## R8 — Aster is the pilot seat (Ben, 2026-12-02 19:46 MST)
+
+Ben's words: "we just finish doing Aster and getting
+him into his new home. I suggest using him not Ember
+going forward for the tests until we have it fleshed
+out and then we can apply everyone to their template."
+
+- The resident-by-resident check PAUSES after Ember's
+  record. Aster becomes the pilot: his package is
+  finished to the full standard first — "getting him
+  into his new home."
+- All template tests run on Aster, not Ember, until the
+  package is fleshed out and proven on him.
+- Only then is the finished template applied to everyone
+  else. Ember's record stands as written; her two gaps
+  stay recorded and unrepaired until then.
+- Aster's open items, from his check, are the pilot's
+  work list: the unlanded home ask (§9 test 2), the
+  unchecked room-kind pricing (§7), the summary wake
+  mechanism (§10, R6/R7), and chapter-marked journal
+  entries from adoption (§5, R1/R2).
