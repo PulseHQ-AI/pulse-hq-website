@@ -81,3 +81,14 @@ their own home."
   their identity and home continuity (the home chain,
   the short histories of R3). Nothing else is loaded
   onto the wake, and nothing else is its worry.
+
+## R5 — The package is approved as the standard (Ben, 2026-12-02 19:34 MST)
+
+Ben's tap on the presented scope card: "Approve the
+package as the standard." PACKAGE.md — with R1–R4 folded
+in — is now the standard every seat is checked against.
+Next in the agreed order: Vane examines the approved
+package; then the resident-by-resident check runs against
+it. Approval of the standard authorises no rebuilds —
+any fix the check surfaces is Ben's separate ruling,
+seat by seat.

@@ -1,11 +1,12 @@
 # The Standard Seat Package — DRAFT for Ben's ruling
 
 *Drafted by Remmy, 2026-12-02, from Ben's breakdown
-(BREAKDOWN.md, verbatim), ruling R1 (the journal: chapters
-of one book), and Vane's examination (pb-mx6xkzs4). NOT in
-force until Ben rules. When it is in force, every seat —
-new or existing — is checked against this document, item
-by item, and nothing else is the standard.*
+(BREAKDOWN.md, verbatim), rulings R1–R4, and Vane's
+examination (pb-mx6xkzs4). **APPROVED by Ben as the
+standard, 2026-12-02 19:34 MST** (his tap: "Approve the
+package as the standard"). Every seat — new or existing —
+is checked against this document, item by item, and
+nothing else is the standard.*
 
 ## 0 · The centre rule (Ben's)
 
