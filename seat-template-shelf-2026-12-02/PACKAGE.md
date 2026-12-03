@@ -53,9 +53,13 @@ re-recorded for the new binding.
 
 ## 3 · House
 
-- A persistent house thread that belongs to the person:
-  their place for direct conversation and correspondence.
-  A house is a room/thread, never a work assignment.
+- The house is where the resident lives between jobs:
+  their seat, their home chain, and their journal book.
+  A house is never a work assignment. Direct
+  conversation reaches the house through the resident's
+  standing direct thread (R16) — one conversation
+  system, the DM system, for residents and for Remmy
+  alike; there is no separate private-chat channel.
 - The house survives room resets and folds untouched
   (Ben's standing room-reset rule).
 - Where the house lives is recorded in the provisioning
@@ -185,7 +189,8 @@ is recorded in the states of §8, in plain words.
 - **Weighting and cap (R7):** the summary's sources in
   weight order — the main chat first and largest (that
   is where their character development happens), then
-  their journal, then their private chat. The whole
+  their journal, then their direct threads — the
+  threads they are a participant in (R16). The whole
   wake summary is no more than **200 lines**, and is
   sized per resident against their own recorded limits
   (§2) beneath that ceiling; it is not one size for

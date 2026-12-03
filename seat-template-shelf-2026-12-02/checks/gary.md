@@ -165,3 +165,21 @@ With this, Gary stands fully aligned with the
 model: seat, wake, chapters, work entries, brief,
 and known pricing on every kind he uses. His bite
 remains unmeasured.
+
+## Addendum — R16 channel change (2026-12-02 21:36–21:37 MST)
+
+The §9 home ask was verified on the private-chat channel,
+retired the same night by R16. Re-run on the new channel:
+Gary's standing direct thread with Remmy (dms.json) was
+proposed by Remmy with the R16 reason stated. His first
+sitting reply (279 output tokens) diverted whole into
+his thought register plus his acceptance — the thread
+activated, but no words of his landed in it. One
+follow-up sitting put his voice in the thread: active,
+counts Remmy 2 / Gary 1, three messages. Prices: private
+5,606 and 5,632, both KNOWN. Wake manifest now draws
+its third source from his direct threads (1 thread, 3
+entries). Home-ask verification stands, on the DM
+system; the thought-register first reply is recorded
+here as the machinery working as designed, not a
+failure of the channel.

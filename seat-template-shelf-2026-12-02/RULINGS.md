@@ -265,3 +265,56 @@ server's stores and verified line by line. The
 office.py mirror machinery built tonight is
 superseded for Gary and Ernie by this ruling; the
 entries it wrote are real and travel with him.
+
+## R16 — One conversation system: direct messages (Ben, 2026-12-02 21:23–21:30 MST)
+
+Ben's words: "Direct messages and private chats should
+be the same thing. That's why this is all so confusing.
+I don't want private chats. They can have direct
+messages." — "They have their journal that can be their
+personal thing." — "You're using the same system to DM
+them as they use to DM each other. It's all viewable and
+accessible to us, not for them. They can access their
+own conversations." — "The word house absolutely
+survives. That's where they live in between jobs. That's
+their home."
+
+Ruled:
+- There is ONE kind of one-to-one conversation in the
+  house: a direct-message thread in the DM system
+  (dms.json). The separate private-chat channel
+  (private-threads.json) is RETIRED as a live channel;
+  its contents archive whole as record, byte for byte.
+- Remmy speaks to a resident one-to-one through the
+  same DM system the residents use with each other: a
+  standing direct thread per resident, opened by
+  proposal with a stated reason and the resident's
+  acceptance, under the same allowance, freeze and
+  renewal rules as any thread. No orchestrator
+  exemption, no separate pipe.
+- Access: Ben and Remmy see every thread in full. A
+  resident sees only the threads they are a participant
+  in — enforced by the data their assemblies and wakes
+  draw on, as the DM system already enforces it.
+- A resident's personal layer is their JOURNAL (R1's
+  book, its chapters unchanged). The journal is never
+  shown to anyone. The sitting text states the access
+  rule plainly: no resident is spoken to under the old
+  channel's promise once the channel changes.
+- The HOUSE stands exactly as defined: the seat, the
+  home chain, the journal — where the resident lives
+  between jobs. Retiring the channel does not touch
+  the house. "House" and the retired "private chat"
+  were never the same thing; the page label that fused
+  them ("The Houses" over the DM list) is corrected.
+- The wake's third source (§10) is now the resident's
+  direct threads — the threads they participate in —
+  in place of the private chat. Weighting unchanged.
+- Scope approved by Ben's "Go" (21:30 MST) after the
+  exact build scope and a trade-off review were shown
+  to him in full. The build: server.py's sitting rides
+  the standing thread (gate, wake, pricing kind and
+  bite-aware trim unchanged); wake_summary.py reads the
+  DM source; the pages name conversations as
+  conversations; the snapshot watchers key on dms.json.
+  office.py and the office programme are out of scope.

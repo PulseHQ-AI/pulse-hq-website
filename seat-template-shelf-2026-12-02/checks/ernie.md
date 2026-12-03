@@ -102,3 +102,29 @@ from observation, the same progression Gary's
 showed an hour earlier (UNKNOWN, then known:
 chat 6,647, private 5,734). Intake measured:
 median ratio 0.95 across his joined sends.
+
+## Addendum — R16 channel change (2026-12-02 21:37 MST)
+
+The §9 home ask was verified on the private-chat channel,
+retired the same night by R16. Re-run on the new channel:
+Ernie's standing direct thread with Remmy (dms.json) was
+proposed by Remmy with the R16 reason stated. Ernie
+answered through his own DM fence — his first act in the
+new system was to use it — and the thread activated on
+his message. Thread active, counts 1/1, both messages in
+the thread. Price: private total 6,278 KNOWN. Wake
+manifest now draws its third source from his direct
+threads (1 thread, 2 entries). Home-ask verification
+stands, on the DM system.
+
+One named defect, Remmy's build, disclosed: because a
+proposer cannot write to a proposed thread, Ernie's
+fenced answer reached the thread (during reply
+processing) before Remmy's opening message could be
+recorded, so in this one thread the answer sits above
+the question in the stored order. Both texts are whole;
+nothing else is affected. The server code is fixed the
+same night so a fence-answered first sitting records
+the proposer's message ahead of the answer; Ernie's
+stored order is left as written — the original stands —
+with this note as its explanation.

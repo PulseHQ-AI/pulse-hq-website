@@ -163,3 +163,20 @@ against the provider's counts: median ratio 1.03
 across 39 joined sends. Her bite remains
 unmeasured (demonstrated ≥25,982 est stands as
 capacity evidence, not a measurement).
+
+## Addendum — R16 channel change (2026-12-02 21:35 MST)
+
+The §9 home ask was verified on the private-chat channel,
+retired the same night by R16. Re-run on the new channel:
+the sitting rode Ember's standing direct thread with
+Remmy (dms.json) — proposed by Remmy with the R16 reason
+stated, accepted by Ember in the sitting. Thread active,
+counts 1/1, both messages in the thread. Price: private
+total 7,140 KNOWN (prompt est 5,140). Wake manifest now
+draws its third source from her direct threads (2
+threads — her standing thread and the Ember ↔ Quill
+thread — 5 entries). Her record of the change, in her
+own line: "Pulse log: new standing direct thread with
+Remmy, reason: a door into my house, named plainly."
+Home-ask verification stands, on the DM system. Her
+bite remains unmeasured, as before.

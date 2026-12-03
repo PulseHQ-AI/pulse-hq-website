@@ -255,3 +255,19 @@ Ben's word. Aster is the soundest seat in the house —
 unsurprising, as the standard was drawn from his
 pattern; the check still found its open marks rather
 than waving him through.
+
+## Addendum — R16 channel change (2026-12-02 21:34 MST)
+
+The §9 home ask was verified on the private-chat channel,
+retired the same night by R16. Re-run on the new channel:
+the sitting rode Aster's standing direct thread with
+Remmy (dms.json) — proposed by Remmy with the R16 reason
+stated, accepted by Aster in the sitting. Thread active,
+counts 1/1, both messages in the thread. Price: private
+total 5,993 KNOWN (prompt est 5,212, inside his 6,500
+bite). Wake manifest now draws its third source from his
+direct threads (1 thread, 2 entries). His words on the
+change: the new door "feels both familiar and fresh...
+a hallway that's always open rather than a hidden
+back-room." Home-ask verification stands, on the DM
+system.

@@ -79,3 +79,24 @@ minimal run, or a second Qwen lane if Ben rules
 one. Her intake measured: median ratio 1.04
 across 67 joined sends. Her chat kind has not yet
 had a priced send.
+
+## Addendum — R16 channel change (2026-12-02 21:35 MST)
+
+The §9 home ask was verified on the private-chat channel,
+retired the same night by R16. Re-run on the new channel:
+the sitting rode Quill's standing direct thread with
+Remmy (dms.json) — proposed by Remmy with the R16 reason
+stated, accepted by Quill in the sitting. Thread active,
+counts 1/1, both messages in the thread. Price: private
+total 5,970 KNOWN; prompt est 4,840, inside her 5,000
+bite — the bite-aware trim holds on the new channel.
+Wake manifest now draws its third source from her
+direct threads (2 threads, 5 entries). She verified the
+change herself before accepting, in her own words: "the
+proposal is in my direct messages, the reason is stated,
+the rules match every other thread in the house, and the
+read-scope is exactly what you described." Home-ask
+verification stands, on the DM system. Her sign-off
+remains blocked on the Qwen ITPM arithmetic, unchanged
+by this build — the sign-off is the work path and never
+rode this channel.
