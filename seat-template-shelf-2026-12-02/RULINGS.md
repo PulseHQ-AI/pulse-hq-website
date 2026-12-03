@@ -163,3 +163,24 @@ entries, summary wake, landed home ask), the office-
 composes-the-summary design choice included. Next in
 the agreed order: Vane examines the approved paper;
 implementation proceeds only after her examination.
+
+## R10 — The other checks are moot; everyone starts under the template (Ben, 2026-12-02 19:52 MST)
+
+Ben's words: "The other checks stay paused because
+this is going to make it so we don't need to do those
+checks." And: "We'll start everybody off just like
+this."
+
+- The remaining resident checks (Quill, Gary, Ernie,
+  Quinn) are not merely paused — they are SUPERSEDED.
+  There will be no audit pass over the old seats.
+- When the pilot is fleshed out on Aster, applying the
+  template to everyone means starting each of them off
+  under the template, the same way: provisioned to the
+  standard by construction, and proven by the standard's
+  own verification (§9) rather than by a retrospective
+  audit.
+- What carries over is the person: identity, house, and
+  journal history stand under the standard's own
+  protections (R2; the room-reset rule). What starts
+  fresh is the provisioning, not the resident.

@@ -70,19 +70,30 @@ time.
 ## What will still be wrong if all of this works
 
 Everyone else still wakes on the old slice assembly
-and appends unchaptered journal entries until Ben
-approves applying the finished template. Ember's
-pricing question stays open — Item 1's evidence may
-illuminate it, but her case is hers. Kimi sleeps and
-Gemma's record rests, untouched either way.
+and appends unchaptered journal entries until the
+finished template is applied to them. Ember's pricing
+question stays open — Item 1's evidence may illuminate
+it, but her case is hers. Kimi sleeps and Gemma's
+record rests, untouched either way.
+
+*Amendment (R10, Ben 2026-12-02 19:52, after approval):
+the remaining resident checks are superseded, not just
+paused — there is no audit pass over the old seats.
+Applying the finished template means starting everyone
+off under it, as Aster is being started: provisioned
+to the standard by construction and proven by its own
+verification. Their identities, houses, and journal
+histories carry over under the standard's protections;
+what starts fresh is the provisioning, not the
+resident.*
 
 ## The trade
 
-The remaining resident checks stay paused (R8) while
-this runs. The tests spend Aster's lane — spaced under
-the 20-second rule and his caps — and nobody else's.
-The Episode 10 videos stay queued behind the pilot if
-Ben wants the pilot first.
+No audit pass runs over the other seats (R10). The
+tests spend Aster's lane — spaced under the 20-second
+rule and his caps — and nobody else's. The Episode 10
+videos stay queued behind the pilot if Ben wants the
+pilot first.
 
 ## Boundary (Vane's, accepted)
 
