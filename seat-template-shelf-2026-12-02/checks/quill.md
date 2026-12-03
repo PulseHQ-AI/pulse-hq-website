@@ -100,3 +100,21 @@ verification stands, on the DM system. Her sign-off
 remains blocked on the Qwen ITPM arithmetic, unchanged
 by this build — the sign-off is the work path and never
 rode this channel.
+
+## Addendum 2 — Sign-off COMPLETE (2026-12-02 21:49 MST)
+
+On Ben's tap, a minimal run was fired on a drained Qwen
+window (her lane quiet since 21:35; documented limits:
+7,000 input TPM / 1,000 output TPM, Groq). The run
+completed — trace work-traces/test-chain-C-20261202-
+214946.json, one scope refusal inside it (she reached
+for her own brief file; refused as designed) — and the
+sign-off landed in the same window: journal entry 10,
+chapter "work", in her own words, and her brief
+refreshed from 2,234 to 2,776 chars. Room event on
+record: "Sign-off · Quill (work run complete): journal
+entry appended (10 total) and a brief left for the next
+seat holder." The ITPM block recorded in the alignment
+addendum is CLOSED by the drained-window route; no
+second lane was needed. Quill's alignment is complete:
+she now stands exactly as Aster, the standing model.
