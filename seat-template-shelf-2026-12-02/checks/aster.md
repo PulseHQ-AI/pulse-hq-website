@@ -44,6 +44,27 @@ a defect. Chapter division is judged only on entries
 written from tonight forward. His sign-off brief exists
 (briefs/test-chain-D.md).
 
+*Addendum — Pilot Item 2 COMPLETE with one named
+deferral (2026-12-02 20:00): the chapter mechanism is
+live. journal_write takes a chapter (default
+"personal"); sign_off now writes the work chapter,
+with its own framing (the seat's journal, handed over
+at sign-in; personal matter kept out). Proven at the
+receiving end for the personal chapter: a real append
+landed as entry 4 with chapter "personal", and the
+first three lines hash byte-for-byte identical to
+before (7119da4e…7905c) — history untouched, nothing
+retrofitted. The personal chapter cannot leak through
+handover: the journal file is read into no context
+(history is room-sourced; the brief is a separate
+file). NAMED DEFERRAL: no live work-chapter append has
+landed yet — its only triggers are a real work run or
+an engine swap, and forcing either purely as a test
+would displace his held task or churn his engine,
+outside the pilot boundary. The work append verifies
+at the first real sign-off; until then it stands as
+mechanism-live, append-unproven, stated plainly.*
+
 ## §6 Work chain — VERIFIED
 aster-office: assignment role present here only;
 resources provision_ref "office"; tools per the office
