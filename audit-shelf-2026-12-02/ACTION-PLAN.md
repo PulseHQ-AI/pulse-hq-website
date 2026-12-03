@@ -24,9 +24,9 @@ remaining items are not to be converted into
 implementation tasks by it.**
 **A5 (the resume-rule verification) and A7 (Quill's
 feedback) were deleted at Ben's word, 2026-12-02 19:03
-MST — "insignificant; we're resetting."** A4 proceeds on
-its stated conditions; A6/A8 remain Ben's separate
-rulings, untouched.
+MST — "insignificant; we're resetting."** A4 is held —
+Kimi was removed for now at Ben's word (19:08, see A4);
+A6/A8 remain Ben's separate rulings, untouched.
 
 **Out of scope, explicitly:** the frozen pricing build
 (accepted, Vane pb-mx6uetyb — no change); lane moves (held
@@ -183,6 +183,15 @@ endpoint (503 tonight; 529/500 before).
   sittings, like every other resident's.
 - **Done when:** she has answered in her own chain and the
   register's last NOT MEASURED closes.
+- **HELD — KIMI REMOVED FOR NOW (Ben's word, 2026-12-02
+  19:08 MST).** She was unseated the same evening:
+  test-chain-E removed from the seating, her Shepherd
+  profile parked beside Gemma's, the server restarted by
+  the sanctioned path and verified — the live room now
+  seats Ember, Quill, and Aster. Her record is kept whole
+  (chains, journal, her two answers of 2026-12-01 in the
+  fold archive, her compact products). This is not a
+  retirement; this item sleeps until Ben re-seats her.
 
 ## A6 — Rule on the home-ask scope  *(audit F6 — a ruling, not a build)*
 
