@@ -263,7 +263,10 @@ starts without his word:
    their place away, so it never refreshes. Built and
    verified live the same evening (desk carries the
    refresh, snapshot does not; room-snapshot repo 8fc5b0c).
-   With this, A8 is fully decided.
+   With this, A8 is fully decided. **Both delegated
+   decisions were accepted by Vane (pb-mx6xf06k): the
+   bounded resident-body exception and the split refresh
+   behaviour both stand as decided.**
 
 ---
 
