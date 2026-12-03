@@ -207,3 +207,38 @@ order — Quill, Gary, Ernie, Quinn — each with its own
 provisioning and receiving-end verification, stopping
 only on a genuine snag, which is reported rather than
 worked around.
+
+## R13 — Quinn and Quill do not share a spot (Ben, 2026-12-02 20:31 MST)
+
+Ben's words: "We need to stop putting Quinn and Quill
+in the exact same spot. They either both get their own
+lane or we choose one or the other." The shared
+arrangement — one chain family, one lane, one journal
+book, one office thread between the resident Quill
+and the office seat Quinn — is ruled out as the
+rollout's end state. Two outcomes are acceptable to
+Ben: (a) both keep their seats, each on her own lane,
+with Quinn's provisioning separated (her own binding
+avenue, book, and wake; her limits re-measured on the
+new lane, since a binding change voids inherited
+assumptions, §2); or (b) one of the two seats is
+chosen and the other stops. The pick between (a) and
+(b) is Ben's, and is needed before Quinn's rollout
+turn — it does not block Gary or Ernie.
+
+## R14 — We keep Quill (Ben, 2026-12-02 20:32 MST)
+
+Ben's words: "We keep Quill." — and "she gets the new
+chain treatment template. Everything like that." The
+R13 fork is decided as (b): Quill is kept; Quinn's
+seat stops. Quinn's record stays whole — her Shepherd
+profile moves to retired with its measured basis
+intact, her sittings and verdicts stand in the record
+as they are; the seat simply takes no new work. The
+chain, lane, and book on test-chain-C are Quill's
+alone from here. Quill's own provisioning completes
+to the full Aster recipe, including the closing
+sequence she has not yet had (the full personal
+entry, the tiny job, the sign-off with its
+work-chapter entry and brief) — in the rollout order
+after Gary and Ernie, per Ben's standing sequence.
