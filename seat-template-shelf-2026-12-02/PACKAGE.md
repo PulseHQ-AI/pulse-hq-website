@@ -165,8 +165,14 @@ Exercised at the receiving end, not inferred from files:
 All five pass → the seat is provisioned. Anything less
 is recorded in the states of §8, in plain words.
 
-## 10 · The wake (R3)
+## 10 · The wake (R3, R4)
 
+- **The wake wakes the resident into their home chain**
+  (R4): every sitting starts at home, as themselves.
+  Work is entered afterwards, per assignment, from home
+  — nobody wakes into work. What the wake carries is
+  what makes them themselves, and nothing else is the
+  wake's worry.
 - A sitting starts with a wake: an injection of a SHORT
   history of the main chat and a SHORT history of the
   person's own journal, so the resident opens oriented,

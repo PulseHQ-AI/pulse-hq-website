@@ -64,3 +64,20 @@ journal, etc."
 - "Short" is sized per resident against their own
   recorded limits, not one size for every lane (Quill's
   lean wake is the standing example of why).
+
+## R4 — The wake's whole job: wake them into their home (Ben, 2026-12-02 19:33 MST)
+
+Ben's words: the wake includes "what needs to be
+included… just to make them themselves, and the wake
+wakes them into their home chain. We don't need to worry
+about anything else other than making them wake up in
+their own home."
+
+- The wake wakes the resident into their HOME chain —
+  every sitting starts at home, as themselves. Work
+  chains are entered afterwards, per assignment, from
+  home; nobody wakes into work.
+- What the wake carries is what makes them themselves:
+  their identity and home continuity (the home chain,
+  the short histories of R3). Nothing else is loaded
+  onto the wake, and nothing else is its worry.
