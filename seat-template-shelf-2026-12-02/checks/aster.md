@@ -58,6 +58,20 @@ Price records exist for office (×1) and office-ack (×9)
 kinds. Room-kind pricing records were NOT CHECKED in
 this pass — no state claimed either way.
 
+*Addendum — Pilot Item 1 COMPLETE (2026-12-02 19:56):
+the fact was established first-hand — pricing lived
+only in the office path (ask_work); the room paths
+(discuss, ask_room, ask_private) never priced, for any
+resident. Wired: all three room paths now price through
+the one pricing function, accounting only, never a gate
+(casual talk stays ungated, A8.1). Proven at the
+receiving end: a real discussion send to Aster produced
+the first ('test-chain-D', 'chat') price record — total
+6,690, total known — and his reply landed in the room
+(118 messages). §7 for Aster is now VERIFIED for all
+kinds. The same wiring serves every resident's room
+sends; their records complete as their sends land.*
+
 ## §9 Basic verification (receiving-end evidence)
 1. House holds a message — VERIFIED (10 entries).
 2. Home ask lands, priced and gated — NOT VERIFIED.
