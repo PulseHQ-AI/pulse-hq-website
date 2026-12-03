@@ -98,10 +98,11 @@ re-recorded for the new binding.
     its handover artefact).
 - The office/work chain's journal connection writes to
   the work chapter of the same book.
-- *Open point the resident check must answer honestly:*
-  whether today's journal stores mark which chapter an
-  entry belongs to. If they do not, that item is marked
-  as it is found — the standard is not bent to the build.
+- *History (R2, Ben 2026-12-02):* what is already written
+  in the journals stays exactly as written — never
+  re-marked or moved. The chapter division governs new
+  entries from this standard's adoption forward, and the
+  resident check judges chapter division only on those.
 
 ## 6 · Work chain (the office chain)
 

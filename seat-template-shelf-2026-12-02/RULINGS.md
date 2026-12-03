@@ -26,3 +26,20 @@ the same book."
   whether entries are marked by chapter is part of what
   the standard package definition must state and the
   provisioning verification must test. Not yet built.
+
+## R2 — Existing journal contents stay; chapters are prospective (Ben, 2026-12-02 19:29 MST)
+
+Ben's words: "What's written in the journals now will
+remain, the new method will be the new way going forward.
+So they maintain their history but going forward it's
+divided into appropriate categories."
+
+- Nothing already written in any journal is rewritten,
+  re-marked, or moved. The history stands as it was
+  written.
+- The two-chapter division applies to new entries from
+  the standard's adoption forward.
+- The resident check therefore marks the journal item as
+  it finds it: history present and untouched is correct,
+  not a defect; chapter division is judged only on
+  entries written after adoption.
