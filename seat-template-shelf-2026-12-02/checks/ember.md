@@ -100,3 +100,47 @@ FAILED. Her identity, house, home chain, journal, and
 work chain are all verified sound. The two gaps are
 house-level, not Ember-shaped: pricing coverage and the
 unbuilt summary wake.
+
+*ROLLOUT ADDENDUM — started under the template
+(2026-12-02 20:19, R11: Ben's tap, "Start the rollout
+— Ember first"; the pilot complete, Vane's verdict
+COMPLETE): Ember was started off under the finished
+standard, the Aster recipe, her identity, house, and
+journal history carried over whole.*
+- *§10 wake — CLOSED. Her summary was composed from
+  all her sources in R7 weighting (main chat 136
+  messages / 20 hers; journal 22 entries; private
+  chat 26 entries — coverage retained in
+  wakes/test-chain-B.manifest.json): 78 lines against
+  the 200 ceiling, 867 est tokens. Her profile
+  carries no measured bite; the size is reported
+  without a bite verdict rather than against an
+  invented one, and her lane's demonstrated capacity
+  (≥25,982 est, recalibration) dwarfs it. The wake
+  assembly for her first sitting measured 5,699 est.*
+- *§5 chapters — her first chaptered entry landed
+  tonight: entry 23, chapter "personal"; her first
+  22 lines hash byte-identical (17504682…e982). The
+  work chapter rides the proven mechanism; her first
+  genuine sign-off will land hers.*
+- *§7 pricing — the forward path CLOSED: her home
+  ask tonight produced the first price record under
+  her identity (private, 7,699, total known). The
+  historical question above — whether her 41 earlier
+  sends were meant to price — remains exactly as
+  recorded: open, unconverted.*
+- *§9 re-run at her start: house VERIFIED (28
+  entries); home ask VERIFIED (reply in her house
+  thread, telemetry row, price record, gate passed);
+  work ask VERIFIED (standing office evidence);
+  journal append VERIFIED (personal chapter); pricing
+  VERIFIED going forward. Behavioural note, stated
+  plainly: her wake account carried the summary's
+  content accurately — name, pulse log, the examining
+  work, Episode 10, the rollout itself — while her
+  sense of the fold's timing came out future-tensed
+  from the verbatim slice, the same pattern the pilot
+  recorded for Aster.*
+*Ember stands provisioned to the standard. Remaining
+rollout, on Ben's word, one at a time: Quill, Gary,
+Ernie, Quinn.*

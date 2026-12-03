@@ -184,3 +184,17 @@ this."
   journal history stand under the standard's own
   protections (R2; the room-reset rule). What starts
   fresh is the provisioning, not the resident.
+
+## R11 — Rollout authorised, Ember first (Ben, 2026-12-02 20:18 MST)
+
+Ben's tap on the presented option: "Start the rollout
+— Ember first." With the pilot complete and Vane's
+verdict recorded (pb-mx6zds1n: COMPLETE, the sign-off
+burst limitation a known operational limitation to
+carry visibly), the rollout proceeds one resident at
+a time, Ember first, each started off under the
+template the same way Aster was: priced room sends,
+chapter-marked journal appends from adoption, the
+composed summary wake, a landed home ask, and the
+§9 verification — their identities, houses, and
+journal histories carried over whole.
