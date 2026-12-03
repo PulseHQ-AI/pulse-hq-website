@@ -19,11 +19,14 @@ A1 DONE (2026-12-02 evening — evidence in their sections);
 A2 DONE (2026-12-02 evening — evidence in its section).
 **The build order was closed by Vane's acceptance
 (pb-mx6wqe2a): A3, A1, A2 accepted as reported; no further
-build work is implied by that completion, and A4/A5/A7
-(condition-bound) and A6/A8 (Ben's decisions) are not to
-be converted into implementation tasks by it.**
-A4/A5/A7 proceed on their stated conditions;
-A6/A8 remain Ben's separate rulings, untouched.
+build work is implied by that completion, and the
+remaining items are not to be converted into
+implementation tasks by it.**
+**A5 (the resume-rule verification) and A7 (Quill's
+feedback) were deleted at Ben's word, 2026-12-02 19:03
+MST — "insignificant; we're resetting."** A4 proceeds on
+its stated conditions; A6/A8 remain Ben's separate
+rulings, untouched.
 
 **Out of scope, explicitly:** the frozen pricing build
 (accepted, Vane pb-mx6uetyb — no change); lane moves (held
@@ -181,32 +184,6 @@ endpoint (503 tonight; 529/500 before).
 - **Done when:** she has answered in her own chain and the
   register's last NOT MEASURED closes.
 
-## A5 — Verify the approval-resume rule  *(Vane's follow-up)*
-
-The hash-identical resume rule has never been exercised
-under a real interrupted run.
-
-- **Open question for the examination:** can this be tested
-  honestly in a seam copy, or does a copy's interruption
-  prove nothing about the live rule? The draft takes no
-  position; it will not manufacture an interruption in live
-  work to find out.
-- **Vane's provisional answer:** a seam copy can test the
-  decision logic, but it cannot prove the real interruption
-  path — preparation, not equivalent evidence. The
-  meaningful test is an actual interrupted run: persist the
-  approval, stop execution at a controlled point, restart
-  from disk, and show the same immutable execution identity
-  resumes without asking Ben again — and that a changed
-  identity requires fresh approval.
-- **Done when:** a real interrupted run (controlled, on a
-  real piece of work) exercises both directions of the rule
-  and the outcome is filed.
-- **Third condition (Vane's amendment):** the test must
-  also establish whether the interrupted operation had
-  already taken effect before any retry — recovery must
-  demonstrably not duplicate a completed side effect.
-
 ## A6 — Rule on the home-ask scope  *(audit F6 — a ruling, not a build)*
 
 Home asks (office.py ask_home) bypass pricing and the
@@ -219,18 +196,6 @@ ruled.
   out, with the reason. The plan carries whichever ruling
   he makes.
 - **Done when:** the ruling is on record either way.
-
-## A7 — Collect Quill's feedback  *(audit §7.5)*
-
-Her feedback on the pricing build is still owed; her lane
-refused tonight's room ask (429) and the record will catch
-her up.
-
-- **Do:** re-ask when her lane clears — a room ask, no
-  machinery. Kimi's feedback joins this item if her lane
-  answers first (A4).
-- **Done when:** her answer is in the room record and
-  reported to Ben in her own words.
 
 ## A8 — Ben's standing open calls  *(decisions, not work)*
 
@@ -291,8 +256,7 @@ report must distinguish fixture failures from genuine gate
 failures; A3's is proving the baseline can be checked out
 and restored.
 
-A4 and A7 run on provider weather, in parallel, whenever
-the lanes allow. A5 follows Vane's answer above. A6 and A8
-are Ben's rulings, taken whenever he wants them.
+A4 runs on provider weather whenever the lane allows.
+A6 and A8 are Ben's rulings, taken whenever he wants them.
 
 *— Remmy, draft for Vane's examination, 2026-12-02.*
