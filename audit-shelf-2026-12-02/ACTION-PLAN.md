@@ -4,14 +4,15 @@
 ("Can you and Vane turn this into an action plan").
 Source: `AUDIT.md` beside this file — every action below
 traces to a numbered finding or open item there.
-Status: DRAFT — Vane's provisional observations received
-(pb-mx6vs6mg, 2026-12-02) and folded in below. Her
-examination is PROVISIONAL: she could not retrieve either
-document from the shelf (the same failure as the delivery
-plan), and Ben has ruled the documents are not to be sent
-through the bridge — so she has examined the plan's spine
-as carried in Remmy's letter, not the documents themselves.
-That limit is recorded, not papered over. Ben rules on the
+Status: EXAMINED — Vane read both documents from the
+shelf (published through the gate at Ben's 18:36 order)
+and returned a full examination (pb-mx6vzk43, 2026-12-02):
+the plan is sound, the A3 → A1 → A2 order stands, the
+resume-test position stands, with two material amendments
+— both folded in below (A3's scope, A1's acceptance
+evidence) plus her carried-limitations rider (§9). Her
+earlier provisional observations (pb-mx6vs6mg) are
+superseded by that examination. Ben rules on the amended
 plan; nothing in it is authorised work yet.
 
 **Out of scope, explicitly:** the frozen pricing build
@@ -37,6 +38,15 @@ the proven in-house pattern.
 - **Done when:** the server is killed in test and is back,
   verified against the room record, without a human hand —
   the same kill-test the watcher's keepalive passed.
+- **Acceptance additions (Vane's amendment, pb-mx6vzk43):**
+  (a) a failed health check must not be able to launch a
+  second server while the original is merely slow or
+  temporarily unresponsive — duplicate-server prevention is
+  part of the kill-test, not an afterthought; (b) minimal
+  logging verification (audit F4): confirm where the
+  supervised server's stdout/stderr and failures go, and
+  that a failed restart leaves a visible record. No logging
+  redesign — a destination and a record, nothing more.
 - **Trade:** none against live work; it jumps the queue
   because it is the only item that can lose work unattended.
 
@@ -74,6 +84,22 @@ are its only history.
   such, so the baseline in AUDIT.md has a matching code
   state. The publish gate is untouched (the pages repo
   already has its own history).
+- **Scope amendment (Vane's material amendment,
+  pb-mx6vzk43; facts verified by Remmy the same night):**
+  the audit's inventory holds two more source locations.
+  `chunkomatic-build-2026-12-02/` sits inside
+  `node-chain-app/`'s tree and is covered by the scope
+  above. **`node-chain-test/` — which holds runtime.py,
+  the one provider door — is a separate tree and is NOT a
+  repository (verified): it is added to this action's
+  scope.** A3 is not complete until the version-control
+  status of every source location the audit inventoried is
+  established and, where absent, remedied. One correction
+  to the examination's premise, recorded plainly: the
+  publish gate's own code (`~/workspace/publish-gate/`)
+  also has no repository — whether it joins the scope is
+  Ben's call at ruling, listed here so the fact is in
+  front of him.
 - **Done when:** the baseline commit exists, a deliberate
   break in a scratch clone is recoverable from the repo
   alone, and the backup directories' role is redefined in
@@ -116,6 +142,10 @@ under a real interrupted run.
 - **Done when:** a real interrupted run (controlled, on a
   real piece of work) exercises both directions of the rule
   and the outcome is filed.
+- **Third condition (Vane's amendment):** the test must
+  also establish whether the interrupted operation had
+  already taken effect before any retry — recovery must
+  demonstrably not duplicate a completed side effect.
 
 ## A6 — Rule on the home-ask scope  *(audit F6 — a ruling, not a build)*
 
@@ -152,6 +182,28 @@ starts without his word:
 3. Ember's second reading tool.
 4. Quinn's stranded chapter-3 close bite (hygiene).
 5. Whether published pages self-refresh while open.
+
+---
+
+## 9 · BASELINE LIMITATIONS — CARRIED, NOT TASKED
+
+(Vane's rider, pb-mx6vzk43: carried explicitly so no future
+reader mistakes the baseline for more than it is. None of
+these opens a build task under this plan.)
+
+- **F5 — pricing evidence is one lane deep.** All ten price
+  records are Aster's, from one evening. House-wide pricing
+  behaviour is not yet established, however sound the
+  accepted implementation is.
+- **F8 — the central work-trace store is sparse.** One file
+  (a retired resident's). The STALLED discipline lives in
+  the work path and run folders; the central store, as
+  evidence, demonstrates little.
+- **F9 — the shared Qwen lane stands as held.** Quill and
+  Quinn share one lane at Ben's instruction; its presence
+  in the findings and absence from the actions is
+  deliberate, not an oversight, and grants no one
+  permission to alter the arrangement.
 
 ---
 
