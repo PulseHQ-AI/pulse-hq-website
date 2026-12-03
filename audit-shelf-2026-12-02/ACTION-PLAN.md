@@ -27,8 +27,10 @@ feedback) were deleted at Ben's word, 2026-12-02 19:03
 MST — "insignificant; we're resetting."** A4 is held —
 Kimi was removed for now at Ben's word (19:08, see A4);
 A6 was ruled and built the same evening (closed — see
-A6). Of A8: item 1 ruled NO, items 3–4 deleted at Ben's
-word, items 2 and 5 still open (see A8).
+A6). A8 is fully decided: item 1 ruled NO by Ben, items
+3–4 deleted at his word, items 2 and 5 decided by Remmy
+under his delegation (see A8). The plan's only sleeping
+item is A4.
 
 **Out of scope, explicitly:** the frozen pricing build
 (accepted, Vane pb-mx6uetyb — no change); lane moves (held
@@ -233,8 +235,19 @@ starts without his word:
    talk stays ungated — a casual message cannot outgrow
    anybody's gate. Closed.
 2. The office resident-skill seam (raise with Vane).
-   **OPEN** — Ben does not yet have the plain-words
-   explanation he needs; owed by Remmy before any ruling.
+   **DECIDED — the exception stands (Remmy, under Ben's
+   delegation "a8 you decide", 2026-12-02 19:16 MST).**
+   The resident-body exception is kept, deliberately and
+   bounded: comparer seats, office path only. Reasoning:
+   a comparer's skill is the standard their verdict is
+   made against — constitutive of the work, not reference
+   material a pull could fetch mid-judgment; its cost is
+   already honest (counted once inside the base, visible
+   in every price record since the Q3 settlement); and
+   the pull design exists to stop irrelevant material
+   riding along, which the resident body is not. The
+   exception is examinable: if price records ever show
+   the body crowding real work off a lane, it reopens.
 3. Ember's second reading tool. **DELETED at Ben's word
    (2026-12-02 19:12 MST)** — to be reattempted on the
    clean system if it ever matters.
@@ -242,7 +255,15 @@ starts without his word:
    **DELETED at Ben's word (2026-12-02 19:12 MST)** —
    same reattempt footing as item 3.
 5. Whether published pages self-refresh while open.
-   **OPEN** — not yet raised with Ben.
+   **DECIDED — desk yes, snapshot no (Remmy, under the
+   same delegation).** The dashboard is a status board —
+   freshness is its purpose — so room-desk.html now
+   reloads itself every 60 seconds. The chat snapshot is
+   a transcript a reader scrolls; a reload would take
+   their place away, so it never refreshes. Built and
+   verified live the same evening (desk carries the
+   refresh, snapshot does not; room-snapshot repo 8fc5b0c).
+   With this, A8 is fully decided.
 
 ---
 
