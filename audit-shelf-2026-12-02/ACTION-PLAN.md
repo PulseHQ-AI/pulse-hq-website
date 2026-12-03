@@ -218,6 +218,10 @@ ruled.
   est + 184 observed draw from his one earlier home call),
   gate passed, reply landed in his home thread; the
   Shepherd suite still passes 12/12. A6 is closed.
+  Boundary of the proof (Vane, pb-mx6x9hmq): this certifies
+  the home-ask path on Gary's configuration — it does not
+  by itself certify every resident's home configuration;
+  each is its own case when exercised.
 
 ## A8 — Ben's standing open calls  *(decisions, not work)*
 
