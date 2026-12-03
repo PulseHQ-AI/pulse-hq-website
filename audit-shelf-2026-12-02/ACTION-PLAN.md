@@ -26,7 +26,9 @@ implementation tasks by it.**
 feedback) were deleted at Ben's word, 2026-12-02 19:03
 MST — "insignificant; we're resetting."** A4 is held —
 Kimi was removed for now at Ben's word (19:08, see A4);
-A6/A8 remain Ben's separate rulings, untouched.
+A6 was ruled and built the same evening (closed — see
+A6). Of A8: item 1 ruled NO, items 3–4 deleted at Ben's
+word, items 2 and 5 still open (see A8).
 
 **Out of scope, explicitly:** the frozen pricing build
 (accepted, Vane pb-mx6uetyb — no change); lane moves (held
@@ -205,6 +207,17 @@ ruled.
   out, with the reason. The plan carries whichever ruling
   he makes.
 - **Done when:** the ruling is on record either way.
+- **RULED AND BUILT (2026-12-02 19:11 MST).** Ben: "Home
+  should follow the same limitations as everything else.
+  No floor, but a ceiling that goes with their limits."
+  ask_home now prices through the one pricing function and
+  validates through the Shepherd before firing — kind
+  "home", the home chain's own bound, never floored up to
+  the work budget (committed f569da2). Verified live the
+  same evening: Gary's home ask priced 1,294 (1,110 prompt
+  est + 184 observed draw from his one earlier home call),
+  gate passed, reply landed in his home thread; the
+  Shepherd suite still passes 12/12. A6 is closed.
 
 ## A8 — Ben's standing open calls  *(decisions, not work)*
 
@@ -212,10 +225,20 @@ Listed so the plan carries the whole queue; none of these
 starts without his word:
 
 1. Whether discuss()/talk() get the Shepherd gate.
+   **RULED NO (Ben, 2026-12-02 19:12 MST):** casual room
+   talk stays ungated — a casual message cannot outgrow
+   anybody's gate. Closed.
 2. The office resident-skill seam (raise with Vane).
-3. Ember's second reading tool.
+   **OPEN** — Ben does not yet have the plain-words
+   explanation he needs; owed by Remmy before any ruling.
+3. Ember's second reading tool. **DELETED at Ben's word
+   (2026-12-02 19:12 MST)** — to be reattempted on the
+   clean system if it ever matters.
 4. Quinn's stranded chapter-3 close bite (hygiene).
+   **DELETED at Ben's word (2026-12-02 19:12 MST)** —
+   same reattempt footing as item 3.
 5. Whether published pages self-refresh while open.
+   **OPEN** — not yet raised with Ben.
 
 ---
 
