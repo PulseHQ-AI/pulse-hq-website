@@ -44,9 +44,16 @@ a defect. Chapter division is judged only on entries
 written from tonight forward. His sign-off brief exists
 (briefs/test-chain-D.md).
 
-*Addendum — Pilot Item 2 COMPLETE with one named
-deferral (2026-12-02 20:00): the chapter mechanism is
-live. journal_write takes a chapter (default
+*Addendum — Pilot Item 2 PARTIALLY VERIFIED (Vane's
+grading, pb-mx6ywqsn, 2026-12-02): personal append
+VERIFIED; work-append mechanism VERIFIED by
+implementation evidence; work append at the receiving
+end NOT CHECKED; full chapter behaviour NOT YET
+VERIFIED. Item 2 is not called fully verified until
+the first genuine sign-off lands a work entry (and
+the personal chapter proves unchanged, the brief
+hands over, and history is unmodified at that event).
+The chapter mechanism is live. journal_write takes a chapter (default
 "personal"); sign_off now writes the work chapter,
 with its own framing (the seat's journal, handed over
 at sign-in; personal matter kept out). Proven at the
@@ -106,6 +113,25 @@ sends; their records complete as their sends land.*
 4. Journal append lands — VERIFIED (3 entries).
 5. Shepherd prices his kinds — PARTIAL (see §7).
 
+*Addendum — the suite re-run at the pilot's close
+(2026-12-02 20:02):*
+1. *House — VERIFIED (12 entries; tonight's exchange
+   last).*
+2. *Home ask — VERIFIED (Pilot Item 4). The wake
+   sitting itself was the test, in a stronger form: he
+   woke at home carrying the summary, and the ask
+   landed — reply in his house thread, telemetry row
+   (20:02:36, groq, 5,901 in / 270 out), price record
+   6,169, total known, gate passed. The Groq lane
+   answered; the Cloudflare failover was not needed.*
+3. *Work ask — VERIFIED (office telemetry ×19 rows;
+   office price records stand).*
+4. *Journal append — personal chapter VERIFIED
+   (Item 2); work chapter NOT CHECKED (the named
+   deferral: verifies at his first genuine sign-off).*
+5. *Pricing — VERIFIED for all kinds (chat 6,690;
+   private 6,169; office — all totals known).*
+
 ## §10 Wake — PARTIAL
 The room wake exists in the server assembly and carries
 his identity and skills (full skills block; the lean
@@ -123,6 +149,36 @@ his word. What remains open for this seat is the
 mechanism: whether his current wake is composed that
 way is implementation the check records, not something
 this addendum asserts.*
+
+*Addendum — Pilot Item 3 COMPLETE (2026-12-02 20:02):
+the R6/R7 summary wake exists and has been exercised.
+The office composed his summary from all his sources
+in R7 weighting (main chat 119 messages / 11 his;
+journal 4 entries; private chat 10 entries — coverage
+and measurements retained in wakes/test-chain-D
+.manifest.json): 76 lines against the 200 ceiling,
+871 est tokens against his 6,500 bite. It is stored
+beside his journal, resident-private, and rides only
+in his home sittings, where the verbatim slice trims
+to the immediate past so the pair fits his measure —
+tonight's wake assembly measured 5,996 est, inside
+his bite, where a pure-slice assembly of his once
+measured 7,127. Behavioural evidence: asked at home
+what he carries, he named himself resident and pilot
+of tonight's seat standard, the Episode 10 audit and
+the memory defect caught live, and the pricing work —
+summary content, in his own words; his sense of the
+immediate agenda came from the verbatim slice, as
+designed. Refresh is the office's, after folds and
+sign-offs (wake_summary.py gather/check). §10 for
+Aster is now VERIFIED.*
+
+*PILOT STATUS (2026-12-02 20:02): Item 1 VERIFIED;
+Item 2 PARTIALLY VERIFIED (work-chapter append NOT
+CHECKED — first genuine sign-off); Item 3 VERIFIED;
+Item 4 VERIFIED. The pilot's one open thread is the
+work-chapter append; everything else in the approved
+scope stands proven at the receiving end.*
 
 ## Summary
 No MISSING components. No FAILED components. Two open
