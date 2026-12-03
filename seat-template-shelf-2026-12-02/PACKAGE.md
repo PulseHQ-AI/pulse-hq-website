@@ -182,9 +182,14 @@ is recorded in the states of §8, in plain words.
   Not raw slices, and never the whole record: the pull
   design holds at the wake — a limited immediate past,
   with the ability to pull more.
-- The wake's size is set per resident against their own
-  recorded limits (§2); it is not one size for every
-  lane.
+- **Weighting and cap (R7):** the summary's sources in
+  weight order — the main chat first and largest (that
+  is where their character development happens), then
+  their journal, then their private chat. The whole
+  wake summary is no more than **200 lines**, and is
+  sized per resident against their own recorded limits
+  (§2) beneath that ceiling; it is not one size for
+  every lane.
 
 ## What this document is not
 

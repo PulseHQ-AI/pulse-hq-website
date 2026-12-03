@@ -116,3 +116,18 @@ know."
   implementation fact the resident check records as it
   finds it; bringing the mechanism to this reading is
   later work, on Ben's word — not part of the check.
+
+## R7 — The wake summary's weighting and cap (Ben, 2026-12-02 19:43 MST)
+
+Ben's words: "The main chat is where their character
+development happens, I think that's the biggest chunk.
+Followed by journal, then private chat." And: "No more
+than 200 lines."
+
+- The summary's sources, in weight order: the main chat
+  first and largest — that is where their character
+  development happens — then their journal, then their
+  private chat.
+- The whole wake summary is capped at **200 lines** —
+  a ceiling, not a target; a resident whose own limits
+  (§2 of the standard) allow less gets less.
