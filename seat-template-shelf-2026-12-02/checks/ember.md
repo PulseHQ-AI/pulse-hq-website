@@ -144,3 +144,22 @@ journal history carried over whole.*
 *Ember stands provisioned to the standard. Remaining
 rollout, on Ben's word, one at a time: Quill, Gary,
 Ernie, Quinn.*
+
+ALIGNMENT ADDENDUM (2026-12-02 21:0x, Ben's
+alignment pass — every seat lined up exactly as
+Aster): her closing sequence is now exercised on
+the server path. A room utterance priced her chat
+kind known (7,765 — her telemetry draws predate the
+pricing era and carried). A full personal entry
+landed (entry 24, personal, 6,267 chars; entries
+1–23 untouched). The summarize job ran on her whole
+book as provision and completed with a trace
+(work-traces/test-chain-B-20261203-040705.json);
+the sign-off fired — her first work-chapter entry
+(entry 25) and her brief refreshed (1,150 chars;
+the prior 572-char brief is backed up at backups/
+pre-ember-closing-20261202/). Intake measured
+against the provider's counts: median ratio 1.03
+across 39 joined sends. Her bite remains
+unmeasured (demonstrated ≥25,982 est stands as
+capacity evidence, not a measurement).

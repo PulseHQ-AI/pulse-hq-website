@@ -153,3 +153,15 @@ exactly as Aster is:*
 *Gary stands provisioned to the standard, on the
 standard's own system. Ernie follows by the same
 migration, per R15.*
+
+ALIGNMENT ADDENDUM (2026-12-02 21:0x): his priced
+kinds now reconcile the way Aster's do — a second
+room send priced his chat KNOWN (6,647) and a
+second home ask priced his private KNOWN (5,734);
+the UNKNOWN records stand as his first-of-kind
+history. Intake measured against the provider's
+counts: median ratio 0.97 across his joined sends.
+With this, Gary stands fully aligned with the
+model: seat, wake, chapters, work entries, brief,
+and known pricing on every kind he uses. His bite
+remains unmeasured.

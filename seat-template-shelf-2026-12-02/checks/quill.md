@@ -48,3 +48,34 @@ Her lane (Qwen on Groq) caps input and output
 separately; the Aster sign-off consideration applies
 to her in principle and is checked when her binding
 is exercised at a sign-off, not assumed away.
+
+ALIGNMENT ADDENDUM (2026-12-02 21:0x, Ben's
+alignment pass): her closing sequence ran, with
+one piece her lane could not carry. Her full
+personal entry landed (entry 9, personal, 2,911
+chars; entries 1–8 byte-identical). The summarize
+job was attempted three times against Groq's Qwen
+ITPM (7,000/min): with her whole book as provision
+her work assembly is ~5,498 est, and a multi-step
+run cannot fit two such sends in one minute —
+each attempt refused at the second step (used
+~5,310, requested 5,498). The provision was
+therefore cut to the task's own material — her
+full entry alone — and the run completed: final
+landed, trace written (work-traces/
+test-chain-C-20261203-040428.json), one scope
+refusal inside the run (she reached for her own
+brief file; refused, as designed). The sign-off
+then failed on the same arithmetic (run steps +
+journal + brief calls exceed one ITPM minute at
+her sizes) and stands recorded as a room event —
+the known sign-off burst limitation, on her lane
+without an alternate binding to swap to. Her book
+therefore stands at 9 entries with no work chapter
+yet, and her brief remains the standing 2,234-char
+one (backed up before the attempt). Completion
+route: a sign-off fired on a drained window by a
+minimal run, or a second Qwen lane if Ben rules
+one. Her intake measured: median ratio 1.04
+across 67 joined sends. Her chat kind has not yet
+had a priced send.

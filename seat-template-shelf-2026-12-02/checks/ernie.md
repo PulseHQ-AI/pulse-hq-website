@@ -86,3 +86,19 @@ behaviour or Aster's measured bite was assumed of
 him (Vane's instruction, pb-mx70hjij). His suite
 otherwise matches the pilot's, step for step, on
 the server's own machinery.
+
+ALIGNMENT ADDENDUM (2026-12-02 21:0x): the work
+run was retried once the OpenRouter pool cleared
+and completed end to end — final (his summary of
+his first entry), trace (work-traces/
+test-chain-H-20261203-040524.json), and the
+sign-off landed: work-chapter entry 2 and
+briefs/test-chain-H.md (3,894 chars). His book
+stands at 2 entries (1 personal, 1 work). His
+priced kinds remain UNKNOWN in the record — the
+first-of-kind sends of tonight; his draws now
+exist in telemetry, so his following sends price
+from observation, the same progression Gary's
+showed an hour earlier (UNKNOWN, then known:
+chat 6,647, private 5,734). Intake measured:
+median ratio 0.95 across his joined sends.
