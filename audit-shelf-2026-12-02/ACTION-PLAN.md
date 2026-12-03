@@ -16,7 +16,8 @@ superseded by that examination. Ben rules on the amended
 plan. **APPROVED by Ben, 2026-12-02 18:43 MST
 ("Approved").** Execution in the plan's order: A3 DONE and
 A1 DONE (2026-12-02 evening — evidence in their sections);
-A2 next; A4/A5/A7 proceed on their stated conditions;
+A2 DONE (2026-12-02 evening — evidence in its section).
+A4/A5/A7 proceed on their stated conditions;
 A6/A8 remain Ben's separate rulings, untouched.
 
 **Out of scope, explicitly:** the frozen pricing build
@@ -98,6 +99,20 @@ resident after her retirement.
   live-proven 2026-12-01 and behaved correctly in today's
   deliveries. This action restores our ability to *certify*
   it, which the baseline currently lacks.
+- **RESULT — DONE (2026-12-02 evening).** The suite is
+  repaired and committed (node-chain-app repo, 02590f6).
+  Fixture dates are computed from the run date; every
+  profile-dependent case runs against a fixture resident
+  carrying the policy shapes under test; the suite always
+  runs to completion — an unevaluable case reports FAIL
+  with its reason instead of crashing the run. The final
+  run, in Vane's three-way distinction: **12/12 pass; zero
+  failures attributable to product defects; zero cases
+  unable to run** (the suite is synthetic by design and
+  calls no provider). All twelve original assertions kept.
+  What this certifies: the Shepherd's mechanism. The gate's
+  live behaviour stands on its own 2026-12-01 proof and
+  the day's deliveries, not on this suite.
 
 ## A3 — Put the codebase under version control  *(audit F3)*
 
