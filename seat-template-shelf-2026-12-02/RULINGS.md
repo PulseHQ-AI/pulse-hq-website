@@ -198,3 +198,12 @@ chapter-marked journal appends from adoption, the
 composed summary wake, a landed home ask, and the
 §9 verification — their identities, houses, and
 journal histories carried over whole.
+
+## R12 — Keep going (Ben, 2026-12-02 20:22 MST)
+
+Ben's words: "Keep going unless you hit a snag." The
+rollout continues through the remaining residents in
+order — Quill, Gary, Ernie, Quinn — each with its own
+provisioning and receiving-end verification, stopping
+only on a genuine snag, which is reported rather than
+worked around.
