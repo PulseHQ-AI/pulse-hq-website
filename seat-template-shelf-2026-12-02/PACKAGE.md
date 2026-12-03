@@ -1,12 +1,12 @@
 # The Standard Seat Package — DRAFT for Ben's ruling
 
 *Drafted by Remmy, 2026-12-02, from Ben's breakdown
-(BREAKDOWN.md, verbatim), rulings R1–R4, and Vane's
-examination (pb-mx6xkzs4). **APPROVED by Ben as the
-standard, 2026-12-02 19:34 MST** (his tap: "Approve the
-package as the standard"). Every seat — new or existing —
-is checked against this document, item by item, and
-nothing else is the standard.*
+(BREAKDOWN.md, verbatim), rulings R1–R6, and Vane's
+examinations (pb-mx6xkzs4, pb-mx6y1soz). **APPROVED by
+Ben as the standard, 2026-12-02 19:34 MST** (his tap:
+"Approve the package as the standard"). Every seat — new
+or existing — is checked against this document, item by
+item, and nothing else is the standard.*
 
 ## 0 · The centre rule (Ben's)
 
@@ -166,7 +166,7 @@ Exercised at the receiving end, not inferred from files:
 All five pass → the seat is provisioned. Anything less
 is recorded in the states of §8, in plain words.
 
-## 10 · The wake (R3, R4)
+## 10 · The wake (R3, R4, R6)
 
 - **The wake wakes the resident into their home chain**
   (R4): every sitting starts at home, as themselves.
@@ -174,14 +174,14 @@ is recorded in the states of §8, in plain words.
   — nobody wakes into work. What the wake carries is
   what makes them themselves, and nothing else is the
   wake's worry.
-- A sitting starts with a wake: an injection of a SHORT
-  history of the main chat and a SHORT history of the
-  person's own journal, so the resident opens oriented,
-  not blank. (Ben's list ends with "etc" — the remaining
-  components are his to name; this draft adds none.)
-- Short is the pull design at the wake: a limited
-  immediate past, with the ability to pull more — never
-  the whole record.
+- **Contents (R6):** the wake draws from ALL the
+  resident's chats, plus their journal, and carries them
+  as a SMALL SUMMARY — a small sum that instills the
+  basic operations (how their world works, what they do)
+  and their experience (what they have lived and done).
+  Not raw slices, and never the whole record: the pull
+  design holds at the wake — a limited immediate past,
+  with the ability to pull more.
 - The wake's size is set per resident against their own
   recorded limits (§2); it is not one size for every
   lane.

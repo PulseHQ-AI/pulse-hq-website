@@ -92,3 +92,27 @@ package; then the resident-by-resident check runs against
 it. Approval of the standard authorises no rebuilds —
 any fix the check surfaces is Ben's separate ruling,
 seat by seat.
+
+## R6 — The wake's contents: all chats, plus journal, as a small summary (Ben, 2026-12-02 19:41 MST)
+
+Ben's words: "All chats, plus journal. A small sum to
+instill the basic operations, their experience, you
+know."
+
+- The wake's history source is ALL the resident's chats —
+  not the main chat alone, not the house thread alone
+  (this settles the first reading Vane flagged).
+- Plus their journal — the journal as the record of
+  their experience (this settles the second reading: the
+  wake draws on the journal, not on one chapter by
+  inference).
+- What the wake carries is a SMALL SUMMARY, not raw
+  slices: a small sum that instills the basic operations
+  (how their world works, what they do) and their
+  experience (what they have lived and done) — enough to
+  wake as themselves, at home (R4).
+- How today's paths compose their wakes (e.g. the home
+  path's bounded verbatim thread slice) is an
+  implementation fact the resident check records as it
+  finds it; bringing the mechanism to this reading is
+  later work, on Ben's word — not part of the check.

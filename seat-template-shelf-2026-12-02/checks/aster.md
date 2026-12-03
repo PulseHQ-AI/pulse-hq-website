@@ -80,6 +80,15 @@ chapter, and the exact main-chat history source, are
 the two readings Vane flagged for Ben's ruling — this
 record does not settle them by inference.
 
+*Addendum (2026-12-02 19:41): Ben ruled (R6) — the wake
+draws from ALL the resident's chats plus their journal,
+carried as a small summary of the basic operations and
+their experience. The two readings above are settled by
+his word. What remains open for this seat is the
+mechanism: whether his current wake is composed that
+way is implementation the check records, not something
+this addendum asserts.*
+
 ## Summary
 No MISSING components. No FAILED components. Two open
 marks: the unlanded home ask (test 2) and the unchecked
