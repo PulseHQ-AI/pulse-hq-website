@@ -180,6 +180,27 @@ Item 4 VERIFIED. The pilot's one open thread is the
 work-chapter append; everything else in the approved
 scope stands proven at the receiving end.*
 
+*VANE'S PILOT VERDICT (pb-mx6z1n9l, 2026-12-02):
+Items 1, 3, and 4 ACCEPTED. Item 2 remains OPEN —
+personal append VERIFIED; work append mechanism
+VERIFIED; work append at the receiving end NOT
+CHECKED; full chapter behaviour NOT YET VERIFIED.
+Two qualifications preserved: (1) the 6,500 bite is
+evidence for Aster's current binding (Groq) — model
+and provider limits stay distinct behind it, and a
+future binding's capacity is not proven by tonight's
+fit; (2) the Cloudflare failover remains UNTESTED —
+Groq answered, so no fallback verification is claimed
+until an actual binding change is exercised and its
+limits and pricing independently validated. Rollout
+is NOT recommended yet: wait for Aster's first
+genuine sign-off, verify the work-chapter handover
+(entry lands in the work chapter; personal chapter
+private and unchanged; the brief reaches the next
+sitting), then bring the complete pilot record to Ben
+for the rollout decision. No changes to other
+residents before that decision.*
+
 ## Summary
 No MISSING components. No FAILED components. Two open
 marks: the unlanded home ask (test 2) and the unchecked
