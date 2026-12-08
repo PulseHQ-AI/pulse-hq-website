@@ -98,8 +98,11 @@ night's chat; wording is the sources' own)
   full; the local library accretes around real
   searches. The 200-clip local batch is DEAD.
   Scoped in **ONLINE-SEARCH-SCOPE.md** (drafted
-  2026-12-08 on Ben's tap; DRAFT — not yet examined,
-  not yet build-tapped, not yet shelved).
+  2026-12-08 on Ben's tap; shelved the same night —
+  gate approval is-anybody-home-online-scope-2026-12-08,
+  commit d4d096e, as
+  code-shelf-2026-12-02/is-anybody-home-2026-12-08-ONLINE-SEARCH-SCOPE.md;
+  with Vane for examination; not yet build-tapped).
 
 ## Production method (Ben's ruling, 2026-12-08 00:32)
 
