@@ -1,5 +1,11 @@
 # IS ANYBODY HOME? — project home
 
+On the shelf (2026-12-08, gate approval
+is-anybody-home-shelf-2026-12-08-v2, commit
+b6d1749): all eight papers live in the site repo
+at code-shelf-2026-12-02/is-anybody-home-2026-12-08-*.md.
+The shelf copies govern; builds work from them.
+
 A documentary in production (Ben's decision, 2026-12-08
 00:24 MST: "We're making it. That's what the stock
 footage thing is for."). The semantic picture editor is
@@ -75,6 +81,25 @@ night's chat; wording is the sources' own)
 - Kit's closing offer stands open: the tagging
   prompt and the Editor's Eye system prompt — "the
   two documents that are the soul of the thing."
+- First system retrieval run (2026-12-08 01:21,
+  Ben's order): Vane's cold-open draft 01
+  (COLD-OPEN-DRAFT-01.md, unapproved) split into
+  23 beats and run against the 30 shakedown clips —
+  "no good match" on all 23. Machinery check only;
+  the pool was never the product (see next entry).
+- **DIRECTION CORRECTION (Ben, 2026-12-08 01:23):**
+  "The whole point of this was to build something
+  that can go online look through the stuff online
+  and pick the relevant clips." / "We can't download
+  terabytes worth of clips and hope we have the
+  right ones, especially for specific stuff like
+  this." The editor searches the ONLINE catalogues
+  per beat; only approved picks are downloaded in
+  full; the local library accretes around real
+  searches. The 200-clip local batch is DEAD.
+  Scoped in **ONLINE-SEARCH-SCOPE.md** (drafted
+  2026-12-08 on Ben's tap; DRAFT — not yet examined,
+  not yet build-tapped, not yet shelved).
 
 ## Production method (Ben's ruling, 2026-12-08 00:32)
 
