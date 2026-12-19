@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="en-CA"><head><meta charset="utf-8">
+<title>sync fm 3.5 — Scout.java</title></head>
+<body>
+<h1>sync fm 3.5 — Scout.java</h1>
+<p>Whole file, unedited, from the apk/syncfm-35 source tree of sync fm 3.5. Published 2026-12-18 for first-hand inspection by Alex (ChatGPT), at Ben Kraft's direction.</p>
+<pre>package ca.mrnight.syncfm;
+
+import org.xmlpull.v1.XmlPullParser;
+import org.xmlpull.v1.XmlPullParserFactory;
+
+import java.io.FilterInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * The Scout (framework only). Gathers the ranked diet from
+ * SCOUT-SOURCES.md: every feed of a strand contributes, and the
+ * pile is ordered freshest-first across all of them (2.1, thing
+ * 4a). Items carry gist (the richest text field), never a script;
+ * dates are checked at ingest.
+ *
+ * 2.2: the diet is widened from the audit&#x27;s bench (Ben&#x27;s call,
+ * 2026-12-17: three sources per strand get exhausted; more
+ * sources shrink the repetition problem) — five AI feeds, four
+ * science, five space, all from the SCOUT-SOURCES.md audit. The
+ * feeds of a strand are fetched in PARALLEL, and the pile&#x27;s cap
+ * of 12 carries a per-source limit of 4, so no one prolific
+ * source can fill the head of the pile with a same-theme
+ * cluster.
+ *
+ * 2.3 (Item C — Ben&#x27;s stall budget, the Scout&#x27;s half): the
+ * gather is bounded by the same silence rule as the lanes.
+ * Every byte a feed delivers and every feed&#x27;s completion
+ * stamps a shared progress clock; the pile closes when every
+ * feed has arrived or failed, or when fetching has made no
+ * progress for GATHER_SILENCE_MS. A feed actively downloading
+ * is work happening and is not cut — the per-feed 15 s / 20 s
+ * timeouts stand as its backstop. A straggler past the
+ * deadline contributes nothing to this gather; its thread
+ * writes into a pile list nobody reads any more and dies by
+ * its own timeouts.
+ *
+ * 3.5 (the Topic Identity Plan,
+ * SYNC-FM-TOPIC-IDENTITY-PLAN-2026-12-18 — Ben&#x27;s law:
+ * &quot;Every new topic needs to be treated exactly the same&quot;
+ * as the existing three): the strand tables are a REGISTRY.
+ * A strand is a name, a feed table, an optional filter
+ * word, and the label it signs in under. The three built-ins
+ * register at startup with their curated diets and no
+ * filter — their curation is the diet itself. A listener&#x27;s
+ * topic registers the same way (Topics owns the shelf file
+ * and the registration): the whole verified catalogue
+ * (CATALOGUE, the 33 ranked feeds of SCOUT-SOURCES.md
+ * §§1–4, carried as data from the set-aside 3.4 tree and
+ * verified against the survey) as its table, its own name
+ * as its filter — or, when the listener&#x27;s file gives it
+ * feeds of its own, those feeds and no filter. There is
+ * one gather, gather(String), over the registry; the
+ * filter is a step inside it, and a strand with no filter
+ * walks the path exactly as 3.3&#x27;s built-ins did.
+ */
+public class Scout {
+
+    public static class Story {
+        public String title;
+        public String source;
+        public String date;
+        public String gist;
+        public String link;
+        public String strand;
+        /** The story&#x27;s number, assigned by the Producer; -1 until ruled new. */
+        public int id = -1;
+    }
+
+    private static final String[][][] DIET = {
+            { // ai (2.2: + The Verge, ScienceDaily AI)
+                    {&quot;MIT Technology Review&quot;, &quot;https://www.technologyreview.com/topic/artificial-intelligence/feed/&quot;},
+                    {&quot;MarkTechPost&quot;, &quot;https://www.marktechpost.com/feed/&quot;},
+                    {&quot;Ars Technica&quot;, &quot;https://feeds.arstechnica.com/arstechnica/index&quot;},
+                    {&quot;The Verge&quot;, &quot;https://www.theverge.com/rss/index.xml&quot;},
+                    {&quot;ScienceDaily AI&quot;, &quot;https://www.sciencedaily.com/rss/computers_math/artificial_intelligence.xml&quot;},
+            },
+            { // science (2.2: + Quanta Magazine)
+                    {&quot;Live Science&quot;, &quot;https://www.livescience.com/feeds/all&quot;},
+                    {&quot;ScienceDaily&quot;, &quot;https://www.sciencedaily.com/rss/top/science.xml&quot;},
+                    {&quot;The Guardian&quot;, &quot;https://www.theguardian.com/science/rss&quot;},
+                    {&quot;Quanta Magazine&quot;, &quot;https://www.quantamagazine.org/feed/&quot;},
+            },
+            { // space (2.2: + Universe Today, SpaceNews)
+                    {&quot;Space.com&quot;, &quot;https://www.space.com/feeds/all&quot;},
+                    {&quot;NASA&quot;, &quot;https://www.nasa.gov/news-release/feed/&quot;},
+                    {&quot;Spaceflight Now&quot;, &quot;https://spaceflightnow.com/feed/&quot;},
+                    {&quot;Universe Today&quot;, &quot;https://www.universetoday.com/feed/&quot;},
+                    {&quot;SpaceNews&quot;, &quot;https://spacenews.com/feed/&quot;},
+            },
+    };
+
+    /** Pile shape (2.2): at most this many stories, and at most
+     *  this many of them from any one source. */
+    private static final int PILE_MAX = 12;
+    private static final int PILE_PER_SOURCE = 4;
+
+    public static final String[] STRANDS = {&quot;ai&quot;, &quot;science&quot;, &quot;space&quot;};
+    private static final long MAX_AGE_MS = 48L * 3600L * 1000L;
+
+    /**
+     * The verified catalogue (carried as DATA from the
+     * set-aside 3.4 tree; verified URL for URL against
+     * SCOUT-SOURCES.md §§1–4, the ranked lists — 33 feeds).
+     * A listener&#x27;s name-only topic registers this whole
+     * table as its feed table, with its own name as the
+     * filter: the catalogue is its diet, the way each
+     * built-in&#x27;s curated list is its diet.
+     */
+    public static final String[][] CATALOGUE = {
+            // §1 · AI news
+            {&quot;MIT Technology Review&quot;, &quot;https://www.technologyreview.com/topic/artificial-intelligence/feed/&quot;},
+            {&quot;MarkTechPost&quot;, &quot;https://www.marktechpost.com/feed/&quot;},
+            {&quot;Ars Technica&quot;, &quot;https://feeds.arstechnica.com/arstechnica/index&quot;},
+            {&quot;The Verge&quot;, &quot;https://www.theverge.com/rss/index.xml&quot;},
+            {&quot;ScienceDaily AI&quot;, &quot;https://www.sciencedaily.com/rss/computers_math/artificial_intelligence.xml&quot;},
+            {&quot;Google AI Blog&quot;, &quot;https://blog.google/technology/ai/rss/&quot;},
+            {&quot;OpenAI Blog&quot;, &quot;https://openai.com/blog/rss.xml&quot;},
+            {&quot;TechCrunch AI&quot;, &quot;https://techcrunch.com/category/artificial-intelligence/feed/&quot;},
+            {&quot;Hacker News&quot;, &quot;https://news.ycombinator.com/rss&quot;},
+            {&quot;Ars Technica Technology Lab&quot;, &quot;https://feeds.arstechnica.com/arstechnica/technology-lab&quot;},
+            // §2 · Science
+            {&quot;Live Science&quot;, &quot;https://www.livescience.com/feeds/all&quot;},
+            {&quot;ScienceDaily&quot;, &quot;https://www.sciencedaily.com/rss/top/science.xml&quot;},
+            {&quot;The Guardian&quot;, &quot;https://www.theguardian.com/science/rss&quot;},
+            {&quot;Quanta Magazine&quot;, &quot;https://www.quantamagazine.org/feed/&quot;},
+            {&quot;New Scientist&quot;, &quot;https://www.newscientist.com/feed/home/&quot;},
+            {&quot;Nature&quot;, &quot;http://feeds.nature.com/nature/rss/current&quot;},
+            {&quot;ScienceDaily All&quot;, &quot;https://www.sciencedaily.com/rss/all.xml&quot;},
+            // §3 · Space
+            {&quot;Space.com&quot;, &quot;https://www.space.com/feeds/all&quot;},
+            {&quot;NASA&quot;, &quot;https://www.nasa.gov/news-release/feed/&quot;},
+            {&quot;Spaceflight Now&quot;, &quot;https://spaceflightnow.com/feed/&quot;},
+            {&quot;Universe Today&quot;, &quot;https://www.universetoday.com/feed/&quot;},
+            {&quot;SpaceNews&quot;, &quot;https://spacenews.com/feed/&quot;},
+            {&quot;ESA&quot;, &quot;https://www.esa.int/rssfeed/TopNews&quot;},
+            {&quot;NASA Breaking News&quot;, &quot;https://www.nasa.gov/rss/dyn/breaking_news.rss&quot;},
+            // §4 · General / world
+            {&quot;The Guardian World&quot;, &quot;https://www.theguardian.com/world/rss&quot;},
+            {&quot;CBC World&quot;, &quot;https://www.cbc.ca/webfeed/rss/rss-world&quot;},
+            {&quot;DW English&quot;, &quot;https://rss.dw.com/rdf/rss-en-all&quot;},
+            {&quot;NPR News&quot;, &quot;https://feeds.npr.org/1001/rss.xml&quot;},
+            {&quot;BBC Top Stories&quot;, &quot;http://feeds.bbci.co.uk/news/rss.xml&quot;},
+            {&quot;BBC World&quot;, &quot;http://feeds.bbci.co.uk/news/world/rss.xml&quot;},
+            {&quot;Al Jazeera&quot;, &quot;https://www.aljazeera.com/xml/rss/all.xml&quot;},
+            {&quot;CBC Top Stories&quot;, &quot;https://www.cbc.ca/webfeed/rss/rss-topstories&quot;},
+            {&quot;CBC Technology &amp; Science&quot;, &quot;https://www.cbc.ca/webfeed/rss/rss-technology&quot;},
+    };
+
+    // ------------------------------------------------------------ the registry
+
+    /**
+     * One registered strand (3.5): a name, its feed table
+     * ({source, url} rows, the diet shape the Scout has
+     * always carried), its filter word (null — no filter:
+     * every story its feeds carry is its own, the built-in
+     * condition), and the label a turn into it signs in
+     * under (a built-in&#x27;s standing label; a listener&#x27;s
+     * topic signs in under its own name).
+     */
+    public static class Strand {
+        public final String name;
+        public final String[][] feeds;
+        public final String filter;
+        public final String label;
+
+        Strand(String name, String[][] feeds, String filter, String label) {
+            this.name = name;
+            this.feeds = feeds;
+            this.filter = filter;
+            this.label = label;
+        }
+    }
+
+    /** The registry, in registration order: the built-ins
+     *  stand first, as they always have; a listener&#x27;s
+     *  topics register after them in shelf-file order. */
+    private static final List&lt;Strand&gt; REGISTRY = new ArrayList&lt;Strand&gt;();
+
+    static {
+        // the seeds: the three built-ins, exactly as they
+        // stood in the static tables — curated diets, no
+        // filter, their standing spoken labels
+        REGISTRY.add(new Strand(&quot;ai&quot;, DIET[0], null,
+                &quot;artificial intelligence&quot;));
+        REGISTRY.add(new Strand(&quot;science&quot;, DIET[1], null, &quot;science&quot;));
+        REGISTRY.add(new Strand(&quot;space&quot;, DIET[2], null, &quot;space&quot;));
+    }
+
+    /**
+     * Register a strand, or re-register the strand of the
+     * same name in its place (its order stands). The
+     * listener-facing registration: a topic&#x27;s label is its
+     * own name. A blank name registers nothing.
+     */
+    public static synchronized void register(String name,
+            String[][] feedTable, String filterWord) {
+        if (name == null || name.trim().isEmpty()
+                || feedTable == null) {
+            return;
+        }
+        Strand s = new Strand(name, feedTable, filterWord, name);
+        for (int i = 0; i &lt; REGISTRY.size(); i++) {
+            if (REGISTRY.get(i).name.equals(name)) {
+                REGISTRY.set(i, s);
+                return;
+            }
+        }
+        REGISTRY.add(s);
+    }
+
+    /** Take a strand off the registry; the strand, or null
+     *  when it was not there. Removing the built-ins is the
+     *  same act as removing a listener&#x27;s topic — the
+     *  Identity Plan&#x27;s end-state (the stock three go by
+     *  this door when Ben calls for it). */
+    public static synchronized Strand unregister(String name) {
+        if (name == null) {
+            return null;
+        }
+        for (int i = 0; i &lt; REGISTRY.size(); i++) {
+            if (REGISTRY.get(i).name.equals(name)) {
+                return REGISTRY.remove(i);
+            }
+        }
+        return null;
+    }
+
+    /** The strand registered under this name, or null. */
+    public static synchronized Strand strand(String name) {
+        if (name == null) {
+            return null;
+        }
+        for (Strand s : REGISTRY) {
+            if (s.name.equals(name)) {
+                return s;
+            }
+        }
+        return null;
+    }
+
+    /** A snapshot of the registry, in registration order. */
+    public static synchronized List&lt;Strand&gt; strands() {
+        return new ArrayList&lt;Strand&gt;(REGISTRY);
+    }
+
+    /** The registered names, in registration order. */
+    public static synchronized List&lt;String&gt; strandNames() {
+        List&lt;String&gt; out = new ArrayList&lt;String&gt;();
+        for (Strand s : REGISTRY) {
+            out.add(s.name);
+        }
+        return out;
+    }
+
+    /**
+     * The home braid&#x27;s turn order, as strand names: the
+     * registry in its order, minus the strands switched
+     * off (a name in off is off — the same rule for a
+     * built-in and a listener&#x27;s topic alike). The service
+     * walks this list round-robin; the 3.2–3.4 seam that
+     * mixed two species into one list from the Topics
+     * side is gone — the order is the registry&#x27;s own.
+     */
+    public static List&lt;String&gt; braidKeys(Set&lt;String&gt; off) {
+        List&lt;String&gt; out = new ArrayList&lt;String&gt;();
+        for (String n : strandNames()) {
+            if (off != null &amp;&amp; off.contains(n)) {
+                continue;
+            }
+            out.add(n);
+        }
+        return out;
+    }
+
+    /**
+     * Gather one built-in strand (index into STRANDS) —
+     * the registry gather under its name. Never throws.
+     *
+     * 2.1 (thing 4a): the pile is drawn from ALL of the strand&#x27;s
+     * sources and ordered freshest-first across them — no source
+     * owns the front of the queue. Items whose dates cannot be
+     * trusted sort last in the strand.
+     *
+     * 2.2: the strand&#x27;s feeds are fetched IN PARALLEL (one thread
+     * per feed, each under the standing 15 s connect / 20 s read
+     * timeouts), so the widened diet does not lengthen the gather;
+     * a feed that fails or parses empty simply contributes
+     * nothing. The merged pile is capped by capPile: 12 stories,
+     * at most 4 from any one source.
+     */
+    public static List&lt;Story&gt; gather(int strandIdx) {
+        return gather(STRANDS[strandIdx]);
+    }
+
+    /**
+     * THE one gather (3.5): the strand registered under
+     * this name — a built-in or a listener&#x27;s topic, the
+     * same door for both — gathers over its feed table,
+     * its stories carrying its name as their strand. A
+     * name that is not registered gathers nothing.
+     */
+    public static List&lt;Story&gt; gather(String strandName) {
+        Strand s = strand(strandName);
+        if (s == null) {
+            return new ArrayList&lt;Story&gt;();
+        }
+        return gatherFeeds(s.name, s.feeds, s.filter);
+    }
+
+    /** The one gather, over a strand&#x27;s feed table, with the
+     *  strand&#x27;s filter applied inside it (3.5): the merged
+     *  pile is filtered before it is ordered and capped, so
+     *  the standing pile rules shape the topic&#x27;s own pool —
+     *  a null filter keeps everything, and the built-ins&#x27;
+     *  path is the path 3.3 shipped, unchanged. */
+    static List&lt;Story&gt; gatherFeeds(final String strandName,
+                                   final String[][] feeds,
+                                   final String filterWord) {
+        final List&lt;List&lt;Story&gt;&gt; piles = new ArrayList&lt;List&lt;Story&gt;&gt;();
+        for (int i = 0; i &lt; feeds.length; i++) {
+            piles.add(null);
+        }
+        final AtomicLong progress = new AtomicLong(System.currentTimeMillis());
+        Thread[] threads = new Thread[feeds.length];
+        for (int i = 0; i &lt; feeds.length; i++) {
+            final int idx = i;
+            threads[i] = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        piles.set(idx, fetch(feeds[idx][0], feeds[idx][1],
+                                strandName, progress));
+                    } catch (Exception ignored) {
+                    } finally {
+                        // a feed landing OR failing is progress:
+                        // the gather&#x27;s silence clock restarts
+                        progress.set(System.currentTimeMillis());
+                    }
+                }
+            }, &quot;syncfm-scout-&quot; + strandName + &quot;-&quot; + idx);
+            threads[i].start();
+        }
+        joinWithSilenceBudget(threads, progress, GATHER_SILENCE_MS);
+        List&lt;Story&gt; all = applyFilter(filterWord, mergePiles(piles));
+        sortFreshestFirst(all);
+        return capPile(all, PILE_MAX, PILE_PER_SOURCE);
+    }
+
+    /**
+     * The filter step (3.5 — the Topic Identity Plan §2;
+     * Ben&#x27;s sentence as a strand&#x27;s definition: &quot;If the
+     * story is on topic, it&#x27;s good&quot;). A strand with no
+     * filter keeps its whole pile, the very list it was
+     * handed — the built-ins&#x27; condition, untouched. A
+     * strand with a filter keeps the stories the filter
+     * word shows up in. Package-visible so the bench
+     * drives the shipped step itself.
+     */
+    static List&lt;Story&gt; applyFilter(String filterWord, List&lt;Story&gt; pile) {
+        if (filterWord == null || filterWord.trim().isEmpty()) {
+            return pile;
+        }
+        List&lt;Story&gt; out = new ArrayList&lt;Story&gt;();
+        for (Story s : pile) {
+            if (matchesFilter(filterWord, s)) {
+                out.add(s);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The match itself: the filter word, case aside, in
+     * the story&#x27;s title or its gist. Nothing more is read
+     * into it than Ben&#x27;s sentence. Package-visible so the
+     * bench drives the shipped match itself.
+     */
+    static boolean matchesFilter(String filterWord, Story s) {
+        if (filterWord == null || s == null) {
+            return false;
+        }
+        String n = filterWord.trim().toLowerCase(Locale.US);
+        if (n.isEmpty()) {
+            return false;
+        }
+        String title = s.title == null ? &quot;&quot; : s.title.toLowerCase(Locale.US);
+        String gist = s.gist == null ? &quot;&quot; : s.gist.toLowerCase(Locale.US);
+        return title.contains(n) || gist.contains(n);
+    }
+
+    /** Ben&#x27;s stall budget for the gather: ten seconds without
+     *  progress — no bytes, no feed landing — closes the pile. */
+    static final long GATHER_SILENCE_MS = 10000L;
+
+    /**
+     * Wait for the feed threads, bounded by silence rather than
+     * by the clock: returns when every thread has finished, or
+     * when the progress stamp has not moved for silenceMs. A
+     * feed still downloading keeps the stamp moving and is
+     * never cut. An interrupt keeps whatever has landed, as the
+     * standing join did.
+     */
+    static void joinWithSilenceBudget(Thread[] threads, AtomicLong progress,
+                                      long silenceMs) {
+        while (true) {
+            boolean anyAlive = false;
+            for (Thread t : threads) {
+                if (t.isAlive()) {
+                    anyAlive = true;
+                    break;
+                }
+            }
+            if (!anyAlive) {
+                return;
+            }
+            if (System.currentTimeMillis() - progress.get() &gt; silenceMs) {
+                return;
+            }
+            try {
+                Thread.sleep(200);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+    }
+
+    /** A feed&#x27;s bytes, stamping the gather&#x27;s progress clock as
+     *  they pass: downloading is work happening. */
+    private static class ProgressInputStream extends FilterInputStream {
+        private final AtomicLong progress;
+
+        ProgressInputStream(InputStream in, AtomicLong progress) {
+            super(in);
+            this.progress = progress;
+        }
+
+        @Override
+        public int read() throws IOException {
+            int b = super.read();
+            if (b &gt;= 0) {
+                progress.set(System.currentTimeMillis());
+            }
+            return b;
+        }
+
+        @Override
+        public int read(byte[] buf, int off, int len) throws IOException {
+            int n = super.read(buf, off, len);
+            if (n &gt; 0) {
+                progress.set(System.currentTimeMillis());
+            }
+            return n;
+        }
+    }
+
+    /**
+     * Cap a freshest-first pile (2.2): at most maxTotal stories,
+     * at most maxPerSource of them from any one source. The walk
+     * keeps the freshest items; a source that has spent its
+     * allowance is skipped, never allowed to fill the head.
+     */
+    static List&lt;Story&gt; capPile(List&lt;Story&gt; sorted, int maxTotal, int maxPerSource) {
+        List&lt;Story&gt; out = new ArrayList&lt;Story&gt;();
+        java.util.Map&lt;String, Integer&gt; counts =
+                new java.util.HashMap&lt;String, Integer&gt;();
+        for (Story s : sorted) {
+            if (out.size() &gt;= maxTotal) {
+                break;
+            }
+            Integer c = counts.get(s.source);
+            int n = c == null ? 0 : c.intValue();
+            if (n &gt;= maxPerSource) {
+                continue;
+            }
+            counts.put(s.source, Integer.valueOf(n + 1));
+            out.add(s);
+        }
+        return out;
+    }
+
+    /** Combine per-feed piles into one, dropping repeat links. */
+    static List&lt;Story&gt; mergePiles(List&lt;List&lt;Story&gt;&gt; piles) {
+        List&lt;Story&gt; out = new ArrayList&lt;Story&gt;();
+        Set&lt;String&gt; seen = new HashSet&lt;String&gt;();
+        for (List&lt;Story&gt; pile : piles) {
+            if (pile == null) {
+                continue;
+            }
+            for (Story s : pile) {
+                if (s != null &amp;&amp; s.link != null &amp;&amp; seen.add(s.link)) {
+                    out.add(s);
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Freshest-first, in place. The sort is stable, so items of
+     * equal standing keep their gathered order; an item whose
+     * date cannot be parsed — or sits implausibly far in the
+     * future — cannot be trusted and sorts last.
+     */
+    static void sortFreshestFirst(List&lt;Story&gt; pile) {
+        final long now = System.currentTimeMillis();
+        Collections.sort(pile, new Comparator&lt;Story&gt;() {
+            @Override
+            public int compare(Story a, Story b) {
+                long ka = dateSortKey(a.date, now);
+                long kb = dateSortKey(b.date, now);
+                if (ka == kb) {
+                    return 0;
+                }
+                return ka &gt; kb ? -1 : 1;
+            }
+        });
+    }
+
+    private static long dateSortKey(String dateStr, long now) {
+        Long t = parseDateMs(dateStr);
+        if (t == null || t.longValue() &gt; now + 3600L * 1000L) {
+            return Long.MIN_VALUE;
+        }
+        return t.longValue();
+    }
+
+    /** Parse a feed date with the ingest patterns; null when unparseable. */
+    static Long parseDateMs(String dateStr) {
+        if (dateStr == null || dateStr.length() &lt; 8) {
+            return null;
+        }
+        String[] patterns = {
+                &quot;EEE, dd MMM yyyy HH:mm:ss Z&quot;,
+                &quot;EEE, dd MMM yyyy HH:mm:ss z&quot;,
+                &quot;dd MMM yyyy HH:mm:ss Z&quot;,
+                &quot;yyyy-MM-dd&#x27;T&#x27;HH:mm:ssZ&quot;,
+                &quot;yyyy-MM-dd&#x27;T&#x27;HH:mm:ss&quot;,
+        };
+        for (String pat : patterns) {
+            try {
+                SimpleDateFormat sdf = new SimpleDateFormat(pat, Locale.US);
+                Date d = sdf.parse(dateStr.trim());
+                if (d != null) {
+                    return Long.valueOf(d.getTime());
+                }
+            } catch (Exception ignored) {}
+        }
+        return null;
+    }
+
+    private static List&lt;Story&gt; fetch(String source, String urlStr, String strand,
+                                     AtomicLong progress) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(urlStr).openConnection();
+        c.setRequestProperty(&quot;User-Agent&quot;, &quot;Mozilla/5.0 (Android) NightService/1.0&quot;);
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(20000);
+        c.setInstanceFollowRedirects(true);
+        InputStream in = c.getInputStream();
+        try {
+            return parse(new ProgressInputStream(in, progress), source, strand);
+        } finally {
+            try { in.close(); } catch (Exception ignored) {}
+        }
+    }
+
+    private static List&lt;Story&gt; parse(InputStream in, String source, String strand) throws Exception {
+        XmlPullParserFactory f = XmlPullParserFactory.newInstance();
+        f.setNamespaceAware(false);
+        XmlPullParser p = f.newPullParser();
+        p.setInput(in, null);
+        List&lt;Story&gt; out = new ArrayList&lt;Story&gt;();
+        Set&lt;String&gt; seen = new HashSet&lt;String&gt;();
+        Story cur = null;
+        String tag = null;
+        int ev = p.getEventType();
+        while (ev != XmlPullParser.END_DOCUMENT) {
+            if (ev == XmlPullParser.START_TAG) {
+                tag = p.getName();
+                if (&quot;item&quot;.equals(tag)) {
+                    cur = new Story();
+                    cur.source = source;
+                    cur.strand = strand;
+                    cur.title = &quot;&quot;;
+                    cur.link = &quot;&quot;;
+                    cur.date = &quot;&quot;;
+                    cur.gist = &quot;&quot;;
+                }
+            } else if (ev == XmlPullParser.TEXT &amp;&amp; cur != null &amp;&amp; tag != null) {
+                String text = p.getText();
+                if (text != null) {
+                    if (&quot;title&quot;.equals(tag)) {
+                        cur.title += text;
+                    } else if (&quot;link&quot;.equals(tag)) {
+                        cur.link += text;
+                    } else if (&quot;pubDate&quot;.equals(tag) || &quot;dc:date&quot;.equals(tag)) {
+                        cur.date += text;
+                    } else if (&quot;description&quot;.equals(tag)) {
+                        if (text.length() &gt; cur.gist.length()) {
+                            cur.gist = text;
+                        }
+                    } else if (&quot;content:encoded&quot;.equals(tag)) {
+                        if (text.length() &gt; cur.gist.length()) {
+                            cur.gist = text;
+                        }
+                    }
+                }
+            } else if (ev == XmlPullParser.END_TAG) {
+                if (&quot;item&quot;.equals(p.getName()) &amp;&amp; cur != null) {
+                    cur.title = cleanText(cur.title);
+                    cur.link = cur.link.trim();
+                    cur.date = cur.date.trim();
+                    cur.gist = cap(cleanText(cur.gist), 900);
+                    if (cur.title.length() &gt;= 12 &amp;&amp; cur.link.length() &gt; 8
+                            &amp;&amp; !seen.contains(cur.link) &amp;&amp; freshEnough(cur.date)) {
+                        seen.add(cur.link);
+                        out.add(cur);
+                        if (out.size() &gt;= 12) {
+                            return out;
+                        }
+                    }
+                    cur = null;
+                }
+                tag = null;
+            }
+            ev = p.next();
+        }
+        return out;
+    }
+
+    private static boolean freshEnough(String dateStr) {
+        Long t = parseDateMs(dateStr);
+        if (t == null) {
+            return true; // unparseable dates pass; the gate catches the dated lies
+        }
+        return System.currentTimeMillis() - t.longValue() &lt;= MAX_AGE_MS;
+    }
+
+    static String cleanText(String s) {
+        if (s == null) {
+            return &quot;&quot;;
+        }
+        s = s.replaceAll(&quot;&lt;[^&gt;]+&gt;&quot;, &quot; &quot;);
+        s = s.replace(&quot;&amp;amp;&quot;, &quot;&amp;&quot;).replace(&quot;&amp;lt;&quot;, &quot;&lt;&quot;).replace(&quot;&amp;gt;&quot;, &quot;&gt;&quot;)
+                .replace(&quot;&amp;quot;&quot;, &quot;\&quot;&quot;).replace(&quot;&amp;#39;&quot;, &quot;&#x27;&quot;).replace(&quot;&amp;apos;&quot;, &quot;&#x27;&quot;)
+                .replace(&quot;&amp;nbsp;&quot;, &quot; &quot;);
+        s = s.replaceAll(&quot;&amp;#\\d+;&quot;, &quot; &quot;);
+        return s.replaceAll(&quot;\\s+&quot;, &quot; &quot;).trim();
+    }
+
+    private static String cap(String s, int n) {
+        return s.length() &lt;= n ? s : s.substring(0, n);
+    }
+}
+</pre>
+</body></html>

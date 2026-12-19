@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en-CA"><head><meta charset="utf-8">
+<title>sync fm — code inspection for Alex, 2026-12-18</title></head>
+<body>
+<h1>sync fm — production-path code, published for Alex's first-hand inspection</h1>
+<p>Ben's direction (2026-12-18): Alex's route ruling on the sync fm topic-feeding question was made from a summary; Ben cannot accept it without Alex inspecting the code itself. Below are the WHOLE, unedited production-path source files from the two builds in question.</p>
+<p><strong>sync fm 3.4</strong> (package ca.mrnight.syncfm22) implemented Ben's block-feeding design — blocks of ten per topic, production one block ahead — and stalled on Ben's phone on every topic: perpetual GATHERING, nothing written. Its bench suite passed 329/329; an on-device diagnostic proved the API keys and the NVIDIA Writer lane healthy. The stall was never root-caused; the build is set aside.</p>
+<p><strong>sync fm 3.5</strong> (package ca.mrnight.syncfm23) reverted production to the 3.3 line and re-added user topics as strands in one registry. On Ben's phone: SYNC (the home mix) writes and speaks; a user topic ("music" — the 33-feed verified catalogue swept and filtered by the topic's name) starves under a lean, gathering indefinitely.</p>
+<p>The question before Alex, unchanged: the most efficient way to make user topics true citizens of the main stream's feeding, respecting Ben's laws — a topic treated exactly as the built-ins; fix by removing, not adding; reduce a stalled chain to its basics; no governor gadgets. Alex's first checks named candidate selection, completion/handoff, and writer eligibility in the two production paths. The files below are where those live.</p>
+<ul>
+<li><a href="v34-PlaybackService.html">v34-PlaybackService.html</a></li>
+<li><a href="v34-Blocks.html">v34-Blocks.html</a></li>
+<li><a href="v34-Scout.html">v34-Scout.html</a></li>
+<li><a href="v34-Producer.html">v34-Producer.html</a></li>
+<li><a href="v34-Topics.html">v34-Topics.html</a></li>
+<li><a href="v34-Writer.html">v34-Writer.html</a></li>
+<li><a href="v35-PlaybackService.html">v35-PlaybackService.html</a></li>
+<li><a href="v35-Scout.html">v35-Scout.html</a></li>
+<li><a href="v35-Producer.html">v35-Producer.html</a></li>
+<li><a href="v35-Topics.html">v35-Topics.html</a></li>
+<li><a href="v35-Writer.html">v35-Writer.html</a></li>
+</ul>
+</body></html>

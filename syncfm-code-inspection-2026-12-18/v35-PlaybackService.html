@@ -1,0 +1,1792 @@
+<!DOCTYPE html>
+<html lang="en-CA"><head><meta charset="utf-8">
+<title>sync fm 3.5 — PlaybackService.java</title></head>
+<body>
+<h1>sync fm 3.5 — PlaybackService.java</h1>
+<p>Whole file, unedited, from the apk/syncfm-35 source tree of sync fm 3.5. Published 2026-12-18 for first-hand inspection by Alex (ChatGPT), at Ben Kraft's direction.</p>
+<pre>package ca.mrnight.syncfm;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
+import android.media.MediaMetadata;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.LinkedBlockingDeque;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * The live station&#x27;s engine room (THE REBUILD PLAN, S2): playback,
+ * the writer and speaker threads, and the text buffer — nothing
+ * else lives here. Gathering is the Scout&#x27;s, judgement the
+ * Producer&#x27;s, writing the Writer&#x27;s, the voice the KokoroVoice&#x27;s.
+ *
+ * The face never names this class (R1). Everything the face may
+ * see is published into StationState; commands arrive as intents
+ * carrying StationState&#x27;s action strings (ACTION_DIAL carries
+ * the int extra &quot;pos&quot;, 0–3, or — for a listener&#x27;s own topic,
+ * 3.2 — the string extra &quot;topic&quot; carrying its name). The MediaSession is internal to
+ * this class and created lazily at engine start (R6). The
+ * doorway creates nothing rich (R3): the Producer, the session
+ * and the voice engine are each pulled in at first real use and
+ * latch to the simpler behaviour on failure.
+ */
+public class PlaybackService extends Service {
+
+    /** The spoken label for the home mix itself; a strand&#x27;s
+     *  own label rides on its registration (3.5 — the Scout&#x27;s
+     *  registry carries it: a built-in&#x27;s standing label, a
+     *  listener&#x27;s topic its own name). */
+    private static final String HOME_LABEL = &quot;the full mix&quot;;
+
+    private static final String CHANNEL_ID = &quot;night_service_playback&quot;;
+    private static final int NOTIFICATION_ID = 1;
+    private static final String BRIDGE_LINE =
+            &quot;You&#x27;re listening to sync fm. We&#x27;re gathering the latest for you now.&quot;;
+
+    // ---- internal state; the face reads the StationState mirrors
+    private static volatile boolean running = false;
+    private static volatile boolean speaking = false;
+    private static volatile String status = &quot;OFF AIR&quot;;
+    private static volatile String nowTitle = &quot;&quot;;
+    private static volatile String voiceNote = &quot;DEVICE VOICE&quot;;
+    private static volatile int dialPos = 3;
+    /** The custom lean (3.2 — add-your-own topics): the name
+     *  of the listener&#x27;s own topic the stream is leaning
+     *  into, or &quot;&quot; when the lean is a built-in stop or home.
+     *  A custom topic has no dial position; its identity is
+     *  its name (the scope&#x27;s law: the lean is keyed by the
+     *  name and persists by name; a name that no longer
+     *  exists falls back to SYNC). While it is set it
+     *  shadows dialPos in production&#x27;s aim, exactly as a
+     *  built-in lean shadows the home braid. Static, like
+     *  dialPos: it belongs to the stream. */
+    private static volatile String leanTopic = &quot;&quot;;
+    /** The custom topic table, refreshed from the shelf at
+     *  engine start and read fresh by every cycle through
+     *  Topics.load&#x27;s stamp cache — an edit in the drawer
+     *  lands on the next cycle, no reinstall, no restart.
+     *  Each fresh load is stood in the Scout&#x27;s registry
+     *  (Topics.syncRegistry), so the topics resolve exactly
+     *  as the built-in strands do: by name, in the one
+     *  registry (3.5). */
+    private List&lt;Topics.Topic&gt; customTopics = new ArrayList&lt;Topics.Topic&gt;();
+
+    private volatile int controlSeq = 0;
+    /** The stream&#x27;s lean epoch (3.0, Item 2 — one single
+     *  stream, held lean): bumped on every lean change.
+     *  Buffer entries carry the epoch they were produced
+     *  under, and the take-points set aside anything older,
+     *  so a lean change takes effect at once — no junction,
+     *  no pause or stop required. Static: it belongs to
+     *  the stream, not to one service instance. */
+    private static volatile int leanEpoch = 0;
+    /** The engine epoch (3.0, Item 4 — the stop/play fix):
+     *  every production, generation and playback loop
+     *  carries the epoch of the run that started it;
+     *  shutdown advances the epoch, and a stale loop exits
+     *  at its next check and cannot produce. Package-
+     *  visible so the epoch bench drives the shipped
+     *  counter itself. */
+    static final EngineEpoch ENGINE_EPOCH = new EngineEpoch();
+
+    private TextToSpeech tts;
+    private volatile boolean ttsReady = false;
+    private volatile boolean uttering = false;
+    private long emptySince = 0;
+    private boolean bridgeSpoken = false;
+    private int uttN = 0;
+
+    private static final LinkedBlockingDeque&lt;String[]&gt; buffer =
+            new LinkedBlockingDeque&lt;String[]&gt;();
+    private Producer producer;
+    private boolean producerFailed;
+    /** The home braid&#x27;s cursor: an index into the current
+     *  braid order (Scout.braidKeys — the registry in its
+     *  order: built-ins first, then the listener&#x27;s topics
+     *  in file order). Through 3.1 this was an index into
+     *  the three built-in strands themselves; the order it
+     *  walks is the same, widened (3.2), unified (3.5). */
+    private int strand = 0;
+    private int segCount = 0;
+    private boolean openingPending = true;
+    /** The buffer-leave latch: a story leaving the text
+     *  buffer for the speaker records a leave. Under the
+     *  stack law (3.0, Item 1) the writer loop produces by
+     *  buffer level and waits on this latch only when the
+     *  stack stands full — one leave at a full stack owes
+     *  exactly one cycle — and the latch&#x27;s monitor carries
+     *  the station&#x27;s change signal (Item 5) for the loops
+     *  that used to poll. Static, like the buffer it
+     *  serves: a leave must not be lost when a service
+     *  instance is replaced. */
+    private static final ProductionTrigger trigger = new ProductionTrigger();
+    /** The host voice&#x27;s current output level (2.4, Item A
+     *  point 5): the RMS of the voice audio most recently
+     *  written to the Kokoro player&#x27;s track, published per
+     *  written chunk by playItem; 0 while silent, paused, or
+     *  on hold music (the music player never touches it).
+     *  Read through currentVoiceLevel(); a single volatile
+     *  float, no allocation anywhere on the path. */
+    private static volatile float voiceLevel = 0f;
+    /** The subject label of the last segment offered to the
+     *  buffer (2.3, Item E): the Writer is told it and the new
+     *  segment&#x27;s own, so a change of subject is signed in at the
+     *  incoming segment&#x27;s head. Null until the first segment. */
+    private String lastSegLabel = null;
+    private Writer writer;
+    private Thread writerThread;
+    private String laneSig = &quot;&quot;;
+    private long lastLaneCheck = 0;
+    private String lastProgrammeName = &quot;&quot;;
+
+    // ---- Kokoro voice (behind the same switch; device TTS is fallback)
+    private static class AudioItem {
+        final float[] samples;
+        final int sampleRate;
+        final String title;
+        /** The lean epoch the segment was produced under
+         *  (3.0, Item 2): the player sets aside anything
+         *  rendered under an older lean, unheard. */
+        final int lean;
+
+        AudioItem(float[] samples, int sampleRate, String title, int lean) {
+            this.samples = samples;
+            this.sampleRate = sampleRate;
+            this.title = title;
+            this.lean = lean;
+        }
+    }
+
+    private static final Object ENGINE_LOCK = new Object();
+    private static KokoroVoice sharedEngine;
+    private volatile boolean kokoroMode = false;
+    private volatile boolean kokoroActive = false;
+    /** True while the Kokoro player is sounding a segment — the
+     *  hold music reads it: no music under the voice. */
+    private volatile boolean kokoroPlaying = false;
+    private final ArrayBlockingQueue&lt;AudioItem&gt; audioSlot =
+            new ArrayBlockingQueue&lt;AudioItem&gt;(1);
+    private volatile int cutSeq = 0;
+    private Thread genThread;
+    private Thread playThread;
+
+    private AudioManager audioManager;
+    private AudioFocusRequest focusRequest;
+    private MediaSession mediaSession;
+    private boolean resumeOnGain = false;
+    private boolean noisyRegistered = false;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+    private final BroadcastReceiver noisyReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction())) {
+                pauseSpeech(false);
+            }
+        }
+    };
+
+    private final AudioManager.OnAudioFocusChangeListener focusListener =
+            new AudioManager.OnAudioFocusChangeListener() {
+                @Override
+                public void onAudioFocusChange(int focusChange) {
+                    switch (focusChange) {
+                        case AudioManager.AUDIOFOCUS_LOSS:
+                            resumeOnGain = false;
+                            pauseSpeech(false);
+                            abandonFocus();
+                            break;
+                        case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
+                        case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
+                            if (speaking) {
+                                pauseSpeech(true);
+                            }
+                            break;
+                        case AudioManager.AUDIOFOCUS_GAIN:
+                            if (resumeOnGain &amp;&amp; running &amp;&amp; !speaking) {
+                                resumeOnGain = false;
+                                resumeSpeech();
+                            }
+                            break;
+                        default:
+                            break;
+                    }
+                }
+            };
+
+    // ------------------------------------------------------------ state out
+
+    /** Mirror the internal state into StationState for the face. */
+    private static void publish() {
+        StationState.running = running;
+        StationState.playing = speaking;
+        StationState.status = status;
+        StationState.voiceLine = voiceNote;
+        StationState.headline = nowTitle;
+        StationState.dialPos = dialPos;
+        StationState.leanTopic = leanTopic;
+    }
+
+    private static void setStatus(String s) {
+        status = s;
+        StationState.status = s;
+    }
+
+    private static void setTitle(String t) {
+        nowTitle = t;
+        StationState.headline = t;
+    }
+
+    private static void setVoice(String v) {
+        voiceNote = v;
+        StationState.voiceLine = v;
+    }
+
+    /** Preference-derived dial values are range-checked (R5). */
+    private static int clampDial(int pos) {
+        return pos &gt;= 0 &amp;&amp; pos &lt;= 3 ? pos : 3;
+    }
+
+    /** Preference-derived voice ids are range-checked (R5). */
+    private static int clampSid(int sid, int fallback) {
+        return sid &gt;= 0 &amp;&amp; sid &lt; KokoroVoice.VOICE_COUNT ? sid : fallback;
+    }
+
+    // ------------------------------------------------------------ doorway
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        NotificationManager nm =
+                (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) {
+            nm.createNotificationChannel(new NotificationChannel(
+                    CHANNEL_ID, &quot;Playback&quot;, NotificationManager.IMPORTANCE_LOW));
+        }
+        publish();
+    }
+
+    // ------------------------------------------------------------ pull-ins
+    // Wake lean, pull rich (Ben, 2026-12-16): each rich piece is
+    // pulled in at its first real use, guarded, so a failure costs
+    // a feature, never the station.
+
+    private Producer producerOrNull() {
+        if (producer != null || producerFailed) {
+            return producer;
+        }
+        try {
+            producer = new Producer(this);
+        } catch (Throwable t) {
+            producerFailed = true;
+        }
+        return producer;
+    }
+
+    private void ensureSession() {
+        if (mediaSession != null) {
+            return;
+        }
+        try {
+            MediaSession s = new MediaSession(this, &quot;syncfm&quot;);
+            s.setCallback(new MediaSession.Callback() {
+                @Override
+                public void onPlay() {
+                    if (!running) {
+                        startEngine();
+                    } else if (!speaking) {
+                        resumeSpeech();
+                    }
+                }
+
+                @Override
+                public void onPause() {
+                    if (running &amp;&amp; speaking) {
+                        pauseSpeech(false);
+                    }
+                }
+
+                @Override
+                public void onStop() {
+                    shutdownEngine();
+                    stopForeground(true);
+                    stopSelf();
+                }
+
+                @Override
+                public void onSkipToNext() {
+                    if (running) {
+                        skipSegment();
+                    }
+                }
+            });
+            mediaSession = s;
+        } catch (Throwable ignored) {}
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        String action = intent == null ? null : intent.getAction();
+        if (StationState.ACTION_STOP.equals(action)) {
+            shutdownEngine();
+            stopForeground(true);
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        if (StationState.ACTION_DIAL.equals(action)) {
+            if (running) {
+                // a custom lean rides the same command with
+                // the topic&#x27;s name attached (3.2): the name
+                // is the topic&#x27;s identity, as the position
+                // is a built-in&#x27;s
+                String topicName = intent.getStringExtra(&quot;topic&quot;);
+                if (topicName != null) {
+                    applyLean(topicName);
+                } else {
+                    applyDial(intent.getIntExtra(&quot;pos&quot;, dialPos));
+                }
+            }
+            return START_NOT_STICKY;
+        }
+        if (StationState.ACTION_SKIP.equals(action)) {
+            if (running) {
+                skipSegment();
+            }
+            return START_NOT_STICKY;
+        }
+        if (!running) {
+            startEngine();
+        } else if (speaking) {
+            pauseSpeech(false);
+        } else {
+            resumeSpeech();
+        }
+        return START_NOT_STICKY;
+    }
+
+    // ------------------------------------------------------------ engine
+
+    /** Bounded join on a previous run&#x27;s thread (3.0,
+     *  Item 4): wait for it to die, but never forever —
+     *  a thread stuck in a network read costs the bound,
+     *  and the engine epoch covers its survival. */
+    private static void joinQuietly(Thread t, long ms) {
+        if (t == null || t == Thread.currentThread() || !t.isAlive()) {
+            return;
+        }
+        try {
+            t.join(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private void startEngine() {
+        // the stop/play fix (3.0, Item 4): before this run
+        // declares itself started, the previous run&#x27;s loops
+        // are confirmed dead — bounded joins, so a slow
+        // thread costs a moment, never a hang. Shutdown
+        // already advanced the engine epoch, so a loop that
+        // somehow survives its join is sentenced anyway:
+        // it exits at its next epoch check, and its cycles
+        // drop at the buffer door. Stop → play is thereby
+        // mechanically a first start.
+        joinQuietly(writerThread, 1200);
+        joinQuietly(genThread, 600);
+        joinQuietly(playThread, 600);
+        writerThread = null;
+        genThread = null;
+        playThread = null;
+        final int myEpoch = ENGINE_EPOCH.current();
+        running = true;
+        speaking = true;
+        lastSegLabel = null;
+        // production keys off the buffer: at switch-on the
+        // stack stands empty, and an empty stack has room —
+        // the first cycle&#x27;s trigger under the stack law
+        setStatus(&quot;GATHERING&quot;);
+        setTitle(&quot;&quot;);
+        ensureSession();
+        if (mediaSession != null) {
+            mediaSession.setActive(true);
+        }
+        publishSessionState();
+        startForeground(NOTIFICATION_ID, buildNotification());
+        requestFocus();
+        registerNoisy();
+        dialPos = clampDial(getSharedPreferences(&quot;station&quot;, MODE_PRIVATE)
+                .getInt(&quot;dial&quot;, 3));
+        // the custom lean persists by name (3.2): the name
+        // is read back and stood against the registry, the
+        // shelf&#x27;s table synced into it here at engine start
+        // (3.5); a name that is not registered falls back
+        // to SYNC
+        syncTopics();
+        leanTopic = getSharedPreferences(&quot;station&quot;, MODE_PRIVATE)
+                .getString(&quot;leanTopic&quot;, &quot;&quot;);
+        if (leanTopic == null) {
+            leanTopic = &quot;&quot;;
+        }
+        if (!leanTopic.isEmpty()
+                &amp;&amp; Scout.strand(leanTopic) == null) {
+            leanTopic = &quot;&quot;;
+            dialPos = 3;
+            persistLean();
+        }
+        // the braid cursor: an index into the braid order
+        // (3.2), which starts at the head — at home this is
+        // the position the old strand field started from
+        strand = 0;
+        String[] lk = LaneKeys.load(this);
+        laneSig = LaneKeys.signature(lk);
+        writer = new Writer(lk[0], lk[1], lk[2]);
+        // the listener file (list item 8): read at engine start,
+        // passed to the Writer as a labelled passage
+        String listenerPrefs = Prefs.readPreferences(this);
+        if (listenerPrefs != null) {
+            writer.setPreferences(listenerPrefs);
+        }
+        SharedPreferences vp = getSharedPreferences(&quot;voice&quot;, MODE_PRIVATE);
+        kokoroMode = &quot;kokoro&quot;.equals(vp.getString(&quot;engine&quot;, &quot;device&quot;));
+        kokoroActive = false;
+        if (kokoroMode &amp;&amp; KokoroVoice.isModelReady(this, currentSid())) {
+            kokoroActive = true;
+            setVoice(&quot;KOKORO \u2014 LOADING&quot;);
+            startKokoroThreads(myEpoch);
+        } else {
+            setVoice(kokoroMode
+                    ? &quot;DEVICE VOICE \u2014 KOKORO NOT READY&quot; : &quot;DEVICE VOICE&quot;);
+        }
+        if (tts == null) {
+            tts = new TextToSpeech(getApplicationContext(), new TextToSpeech.OnInitListener() {
+                @Override
+                public void onInit(int code) {
+                    if (code == TextToSpeech.SUCCESS) {
+                        ttsReady = true;
+                        try {
+                            tts.setSpeechRate(0.97f);
+                            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                                @Override
+                                public void onStart(String id) {
+                                    // nothing to order here (2.6):
+                                    // this segment&#x27;s leave from the
+                                    // buffer, back in pump(), already
+                                    // ordered the next cycle
+                                }
+
+                                @Override
+                                public void onDone(String id) {
+                                    uttering = false;
+                                    pump();
+                                }
+
+                                @Override
+                                public void onError(String id) {
+                                    uttering = false;
+                                    pump();
+                                }
+                            });
+                        } catch (Exception ignored) {}
+                        pump();
+                    } else {
+                        setStatus(&quot;VOICE UNAVAILABLE&quot;);
+                        updateNotification();
+                    }
+                }
+            });
+        }
+        writerThread = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                writerLoop(myEpoch);
+            }
+        }, &quot;syncfm-writer&quot;);
+        writerThread.start();
+        // the hold music&#x27;s clock (3.0, Item 5): the ticker
+        // is armed, not posted to run for the engine&#x27;s whole
+        // life — it works only while the music is sounding
+        // or fading, and parks in the steady states; its
+        // player is built lazily at the first working moment
+        musicTickArmed = false;
+        armMusicTick();
+        publish();
+        pump();
+    }
+
+    private void shutdownEngine() {
+        // the epoch moves first (3.0, Item 4): every loop
+        // of this run is sentenced at once, deterministically,
+        // whether its interrupt lands now or later; the
+        // interrupts below remain as the wake-up
+        ENGINE_EPOCH.advance();
+        running = false;
+        speaking = false;
+        kokoroActive = false;
+        cutSeq++;
+        audioSlot.clear();
+        if (genThread != null) {
+            genThread.interrupt();
+            genThread = null;
+        }
+        if (playThread != null) {
+            playThread.interrupt();
+            playThread = null;
+        }
+        setStatus(&quot;OFF AIR&quot;);
+        setTitle(&quot;&quot;);
+        lastSegLabel = null;
+        if (mediaSession != null) {
+            mediaSession.setActive(false);
+        }
+        publishSessionState();
+        if (writerThread != null) {
+            writerThread.interrupt();
+            writerThread = null;
+        }
+        buffer.clear();
+        releaseMusic();
+        if (tts != null) {
+            try {
+                tts.stop();
+                tts.shutdown();
+            } catch (Exception ignored) {}
+            tts = null;
+            ttsReady = false;
+            uttering = false;
+        }
+        unregisterNoisy();
+        abandonFocus();
+        publish();
+    }
+
+    private void pauseSpeech(boolean resume) {
+        resumeOnGain = resume;
+        speaking = false;
+        if (tts != null &amp;&amp; !kokoroActive) {
+            try {
+                tts.stop();
+            } catch (Exception ignored) {}
+        }
+        uttering = false;
+        if (running) {
+            setStatus(&quot;PAUSED&quot;);
+            updateNotification();
+        }
+        trigger.signalChange(); // the waiting loops re-check at once (3.0, Item 5)
+        publish();
+    }
+
+    private void resumeSpeech() {
+        speaking = true;
+        setStatus(buffer.isEmpty() &amp;&amp; !kokoroActive ? &quot;GATHERING&quot; : &quot;ON AIR&quot;);
+        updateNotification();
+        trigger.signalChange(); // speech resuming is a change the loops wait on
+        armMusicTick(); // the music may be wanted again from this moment
+        publish();
+        pump();
+    }
+
+    /**
+     * The lean, set at once (3.0, Item 2 — one single stream;
+     * Ben&#x27;s words, 2026-12-18: &quot;one single stream, the topic
+     * option steers a story, doesn&#x27;t switch stations&quot;, and
+     * the fork he ruled: &quot;Keep leaning that way until I tap
+     * something else&quot;).
+     *
+     * There are no stations and no slide. A tap moves the
+     * lean NOW: the dial position — which is production&#x27;s
+     * aim, read fresh by every cycle — changes in this call,
+     * the lean epoch bumps, and the face is republished in
+     * this call. The story currently speaking is untouched
+     * (nothing here cuts it; Ben&#x27;s older law stands: a turn
+     * never cuts a story mid-telling). Everything written
+     * under the old lean is set aside by the take-points,
+     * which discard entries whose lean epoch is not the
+     * stream&#x27;s; a write in flight goes stale by controlSeq;
+     * and the incoming story signs the turn in at its own
+     * head (Item E). This replaces the 2.x pending slide,
+     * whose junction check is the mechanism Ben&#x27;s bug
+     * report indicted (2026-12-18: a tap did nothing until
+     * pause or stop) — Item 3&#x27;s fix is this removal.
+     */
+    /** Persist the lean pair — the dial position and the
+     *  custom lean&#x27;s name — in the &quot;station&quot; preferences
+     *  the face also reads while the engine is off. */
+    private void persistLean() {
+        getSharedPreferences(&quot;station&quot;, MODE_PRIVATE).edit()
+                .putInt(&quot;dial&quot;, dialPos)
+                .putString(&quot;leanTopic&quot;, leanTopic)
+                .apply();
+    }
+
+    private void applyDial(int pos) {
+        if (pos &lt; 0 || pos &gt; 3) {
+            return;
+        }
+        // a built-in tap ends a custom lean (3.2): the name
+        // is cleared in the same call, so a tap on the very
+        // stop the dial already names still lands when a
+        // custom lean is what the stream is actually doing
+        boolean hadCustom = !leanTopic.isEmpty();
+        if (pos == dialPos &amp;&amp; !hadCustom) {
+            return;
+        }
+        leanTopic = &quot;&quot;;
+        dialPos = pos;
+        leanEpoch++;
+        controlSeq++;
+        if (pos &lt;= 2) {
+            strand = braidIndexOfBuiltin(pos);
+        }
+        persistLean();
+        // wake the writer loop: at a full stack it waits on
+        // the latch, and the lean it wakes to is the new one
+        trigger.storyLeft();
+        trigger.signalChange();
+        publish();
+        pump();
+    }
+
+    /**
+     * The custom lean, set at once (3.2) — applyDial&#x27;s twin
+     * for a listener&#x27;s own topic, keyed by its name. The
+     * name is stood against the registry, the shelf&#x27;s table
+     * synced in fresh (3.5): a name that is not registered
+     * falls back to SYNC, here exactly as at engine start.
+     * Everything else is the lean law unchanged: the lean
+     * epoch bumps, the old lean&#x27;s entries are set aside by
+     * the take-points, a write in flight goes stale by
+     * controlSeq, and the incoming story signs the turn in
+     * at its own head under the topic&#x27;s own name (Item E,
+     * via the label the story&#x27;s strand carries).
+     */
+    private void applyLean(String name) {
+        syncTopics();
+        Scout.Strand s = Scout.strand(name);
+        if (s == null) {
+            applyDial(3);
+            return;
+        }
+        if (s.name.equals(leanTopic)) {
+            return;
+        }
+        leanTopic = s.name;
+        leanEpoch++;
+        controlSeq++;
+        persistLean();
+        // wake the writer loop, as a built-in tap does
+        trigger.storyLeft();
+        trigger.signalChange();
+        publish();
+        pump();
+    }
+
+    /**
+     * The lean epoch a queue entry was produced under (its
+     * fifth element), or -1 when the entry carries none —
+     * an entry with no lean is never the stream&#x27;s current
+     * lean and is set aside like any older lean.
+     * Package-visible so the lean bench drives the shipped
+     * parsing itself.
+     */
+    static int segLean(String[] seg) {
+        if (seg == null || seg.length &lt;= 4 || seg[4] == null) {
+            return -1;
+        }
+        try {
+            return Integer.parseInt(seg[4].trim());
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    /**
+     * Take the next segment for the speaker, discarding the
+     * old lean&#x27;s leavings (3.0, Item 2): entries produced
+     * under an older lean are set aside — never spoken —
+     * and each one set aside records a leave like any other
+     * departure, so the room it frees is owed a cycle of
+     * the new lean. The discard lives HERE, in the take
+     * itself: there is no junction to wait for and no other
+     * call in the path, which is what makes a lean change
+     * immediate rather than junction-bound (Item 3).
+     * Package-visible, with the queue and the latch passed
+     * in, so the lean bench drives the shipped take itself.
+     */
+    static String[] takeForSpeaker(java.util.Deque&lt;String[]&gt; q,
+            int epoch, ProductionTrigger trig) {
+        while (true) {
+            String[] seg = q.poll();
+            if (seg == null) {
+                return null;
+            }
+            trig.storyLeft();
+            if (segLean(seg) == epoch) {
+                return seg;
+            }
+            // produced under an older lean: set aside
+        }
+    }
+
+    /**
+     * Skip: end the story being told and move to the next one.
+     * For Kokoro the cut signal stops the player mid-segment and
+     * the already-generated next segment plays; for the device
+     * voice, stopping the utterance lets its listener advance
+     * the pump.
+     */
+    private void skipSegment() {
+        cutSeq++;
+        if (tts != null &amp;&amp; !kokoroActive) {
+            try {
+                tts.stop();
+            } catch (Exception ignored) {}
+            uttering = false;
+            mainHandler.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    pump();
+                }
+            }, 250);
+        }
+    }
+
+    // ------------------------------------------------------------ speaker
+
+    private synchronized void pump() {
+        if (kokoroActive) {
+            return;
+        }
+        if (!speaking || !running || tts == null || !ttsReady || uttering) {
+            return;
+        }
+        String[] seg = takeFromBuffer();
+        if (seg == null) {
+            if (emptySince == 0) {
+                emptySince = System.currentTimeMillis();
+            }
+            setStatus(writer != null &amp;&amp; !writer.hasAnyKey() ? &quot;SETUP NEEDED&quot; : &quot;GATHERING&quot;);
+            updateNotification();
+            mainHandler.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (emptySince != 0
+                            &amp;&amp; System.currentTimeMillis() - emptySince &gt; 25000
+                            &amp;&amp; !bridgeSpoken &amp;&amp; speaking &amp;&amp; running
+                            &amp;&amp; tts != null &amp;&amp; ttsReady &amp;&amp; !uttering) {
+                        bridgeSpoken = true;
+                        uttering = true;
+                        setTitle(&quot;&quot;);
+                        setStatus(&quot;ON AIR&quot;);
+                        tts.speak(BRIDGE_LINE, TextToSpeech.QUEUE_FLUSH, null,
+                                &quot;bridge&quot; + (++uttN));
+                    } else {
+                        pump();
+                    }
+                }
+            }, 1500);
+            return;
+        }
+        emptySince = 0;
+        bridgeSpoken = false;
+        uttering = true;
+        setTitle(seg[1]);
+        setStatus(&quot;ON AIR&quot;);
+        updateNotification();
+        tts.speak(seg[0], TextToSpeech.QUEUE_FLUSH, null, &quot;seg&quot; + (++uttN));
+    }
+
+    // ------------------------------------------------------------ kokoro
+
+    private void startKokoroThreads(final int myEpoch) {
+        genThread = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                genLoop(myEpoch);
+            }
+        }, &quot;syncfm-kokoro-gen&quot;);
+        playThread = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                playLoop(myEpoch);
+            }
+        }, &quot;syncfm-kokoro-play&quot;);
+        genThread.start();
+        playThread.start();
+    }
+
+    private int currentSid() {
+        return clampSid(getSharedPreferences(&quot;voice&quot;, MODE_PRIVATE)
+                .getInt(&quot;sid&quot;, 3), 3);
+    }
+
+    /** The guest voice&#x27;s Kokoro speaker id (&quot;kokoroSid2&quot;), or -1. */
+    private int guestSid() {
+        int sid = getSharedPreferences(&quot;voice&quot;, MODE_PRIVATE)
+                .getInt(&quot;kokoroSid2&quot;, -1);
+        return sid &gt;= 0 &amp;&amp; sid &lt; KokoroVoice.VOICE_COUNT ? sid : -1;
+    }
+
+    /** A queue entry&#x27;s voice override (fourth element); -1 is host. */
+    private static int segSidOverride(String[] seg) {
+        if (seg == null || seg.length &lt;= 3 || seg[3] == null) {
+            return -1;
+        }
+        try {
+            int sid = Integer.parseInt(seg[3].trim());
+            return sid &gt;= 0 &amp;&amp; sid &lt; KokoroVoice.VOICE_COUNT ? sid : -1;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    private String currentVoiceName() {
+        return getSharedPreferences(&quot;voice&quot;, MODE_PRIVATE)
+                .getString(&quot;name&quot;, &quot;af_heart&quot;);
+    }
+
+    private void fallBackToDevice(String note) {
+        kokoroActive = false;
+        setVoice(note);
+        synchronized (ENGINE_LOCK) {
+            sharedEngine = null;
+        }
+        pump();
+    }
+
+    private void genLoop(int myEpoch) {
+        KokoroVoice engine = null;
+        int loadedVersion = -1;
+        while (running &amp;&amp; kokoroActive &amp;&amp; ENGINE_EPOCH.isCurrent(myEpoch)) {
+            if (!speaking) {
+                // paused: wait on the latch&#x27;s monitor, woken
+                // the moment speech resumes (3.0, Item 5 —
+                // this was a 300 ms poll); the timeout is
+                // only the guard re-check backstop
+                trigger.awaitChange(300);
+                continue;
+            }
+            String[] seg = nextSpeechText();
+            if (seg == null) {
+                // dry: the next produced story announces
+                // itself on the same monitor — produceOne
+                // signals as it offers (3.0, Item 5 — this
+                // was a 400 ms poll); 400 ms is the backstop
+                trigger.awaitChange(400);
+                continue;
+            }
+            int sid = currentSid();
+            // guest voice (list item 5): a segment carrying a sid
+            // override renders in the second voice. The device-TTS
+            // path has only the one voice and ignores the override.
+            int sidOverride = segSidOverride(seg);
+            if (sidOverride &gt;= 0) {
+                sid = sidOverride;
+            }
+            // Ben&#x27;s rule, in the engine room: fetch the voice we are
+            // about to use, as we are about to use it
+            try {
+                KokoroVoice.ensureVoice(getApplicationContext(), sid);
+            } catch (Exception e) {
+                fallBackToDevice(&quot;KOKORO VOICE DOWNLOAD FAILED \u2014 DEVICE VOICE&quot;);
+                return;
+            }
+            // a freshly landed slice changes the voices file: reload
+            // it; a change of voice family changes the pronunciation
+            // outline the engine was built with: reload for that too
+            if (engine == null || KokoroVoice.fileVersion != loadedVersion
+                    || engine.family != KokoroVoice.familyOf(sid)) {
+                try {
+                    synchronized (ENGINE_LOCK) {
+                        if (sharedEngine != null) {
+                            sharedEngine.release();
+                            sharedEngine = null;
+                        }
+                        sharedEngine = new KokoroVoice(getApplicationContext(), sid);
+                        engine = sharedEngine;
+                    }
+                    loadedVersion = KokoroVoice.fileVersion;
+                    setVoice(&quot;KOKORO \u00b7 &quot; + currentVoiceName().toUpperCase());
+                } catch (Throwable t) {
+                    fallBackToDevice(&quot;KOKORO FAILED \u2014 DEVICE VOICE&quot;);
+                    return;
+                }
+            }
+            int seqAtStart = controlSeq;
+            try {
+                com.k2fsa.sherpa.onnx.GeneratedAudio audio =
+                        engine.generate(seg[0], sid);
+                if (seqAtStart != controlSeq) {
+                    continue; // the lean moved mid-generation: stale audio
+                }
+                if (!ENGINE_EPOCH.isCurrent(myEpoch)) {
+                    return; // this run is over: render nothing more for it
+                }
+                audioSlot.put(new AudioItem(
+                        audio.getSamples(), audio.getSampleRate(), seg[1], segLean(seg)));
+            } catch (InterruptedException e) {
+                return;
+            } catch (Throwable t) {
+                fallBackToDevice(&quot;KOKORO FAILED \u2014 DEVICE VOICE&quot;);
+                return;
+            }
+        }
+    }
+
+    /** The next text to speak, with pump()&#x27;s dry-spell bridge rule. */
+    private String[] nextSpeechText() {
+        String[] seg = takeFromBuffer();
+        if (seg != null) {
+            emptySince = 0;
+            bridgeSpoken = false;
+            return seg;
+        }
+        if (emptySince == 0) {
+            emptySince = System.currentTimeMillis();
+        }
+        setStatus(&quot;GATHERING&quot;);
+        if (System.currentTimeMillis() - emptySince &gt; 25000 &amp;&amp; !bridgeSpoken) {
+            bridgeSpoken = true;
+            // the bridge line is made, not taken, and it is
+            // stamped with the lean of the moment it is made:
+            // filler belongs to the stream as it stands now,
+            // and a lean change before it sounds supersedes
+            // it like any other old-lean entry
+            return new String[]{BRIDGE_LINE, &quot;&quot;, &quot;&quot;, &quot;-1&quot;,
+                    String.valueOf(leanEpoch)};
+        }
+        return null;
+    }
+
+    private void playLoop(int myEpoch) {
+        while (running &amp;&amp; kokoroActive &amp;&amp; ENGINE_EPOCH.isCurrent(myEpoch)) {
+            AudioItem item;
+            try {
+                item = audioSlot.poll(500, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+                return;
+            }
+            if (item != null) {
+                if (item.lean != leanEpoch) {
+                    // rendered under an older lean (3.0,
+                    // Item 2): set aside, never speaks. The
+                    // item already playing is never cut by a
+                    // lean change — it left this slot before
+                    // the change, and playItem does not read
+                    // the lean.
+                    continue;
+                }
+                playItem(item, myEpoch);
+            }
+        }
+    }
+
+    private void playItem(AudioItem item, int myEpoch) {
+        int myCut = cutSeq;
+        kokoroPlaying = true;
+        // no production order here (2.6): this item&#x27;s text left
+        // the buffer in nextSpeechText(), and the leave already
+        // ordered the next cycle
+        setTitle(item.title);
+        setStatus(&quot;ON AIR&quot;);
+        updateNotification();
+        android.media.AudioTrack track = null;
+        try {
+            float[] samples = item.samples;
+            short[] pcm = new short[samples.length];
+            for (int i = 0; i &lt; samples.length; i++) {
+                float v = samples[i];
+                if (v &gt; 1f) v = 1f;
+                if (v &lt; -1f) v = -1f;
+                pcm[i] = (short) (v * 32767);
+            }
+            int sr = item.sampleRate;
+            int minBuf = android.media.AudioTrack.getMinBufferSize(sr,
+                    android.media.AudioFormat.CHANNEL_OUT_MONO,
+                    android.media.AudioFormat.ENCODING_PCM_16BIT);
+            track = new android.media.AudioTrack.Builder()
+                    .setAudioAttributes(new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build())
+                    .setAudioFormat(new android.media.AudioFormat.Builder()
+                            .setSampleRate(sr)
+                            .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+                            .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
+                            .build())
+                    .setBufferSizeInBytes(Math.max(minBuf, sr * 2))
+                    .setTransferMode(android.media.AudioTrack.MODE_STREAM)
+                    .build();
+            track.play();
+            int off = 0;
+            while (off &lt; pcm.length &amp;&amp; running &amp;&amp; kokoroActive &amp;&amp; cutSeq == myCut
+                    &amp;&amp; ENGINE_EPOCH.isCurrent(myEpoch)) {
+                if (!speaking) {
+                    publishLevel(0f); // paused: nothing is sounding
+                    if (track.getPlayState() == android.media.AudioTrack.PLAYSTATE_PLAYING) {
+                        track.pause();
+                    }
+                    Thread.sleep(200);
+                    continue;
+                }
+                if (track.getPlayState() != android.media.AudioTrack.PLAYSTATE_PLAYING) {
+                    track.play();
+                }
+                int n = track.write(pcm, off, Math.min(8192, pcm.length - off),
+                        android.media.AudioTrack.WRITE_NON_BLOCKING);
+                if (n &gt; 0) {
+                    // publish the level at the PLAYBACK HEAD
+                    // for the face (2.5 mouth-sync fix): the
+                    // RMS of the window the track has just
+                    // PLAYED — what is sounding now, not what
+                    // was just queued into its ~1 s buffer
+                    publishLevel(levelAtHead(samples,
+                            track.getPlaybackHeadPosition()));
+                    off += n;
+                } else {
+                    Thread.sleep(60);
+                }
+            }
+            while (running &amp;&amp; kokoroActive &amp;&amp; cutSeq == myCut
+                    &amp;&amp; ENGINE_EPOCH.isCurrent(myEpoch)
+                    &amp;&amp; track.getPlaybackHeadPosition() &lt; off) {
+                if (!speaking) {
+                    publishLevel(0f); // paused: nothing is sounding
+                    if (track.getPlayState() == android.media.AudioTrack.PLAYSTATE_PLAYING) {
+                        track.pause();
+                    }
+                    Thread.sleep(200);
+                    continue;
+                }
+                if (track.getPlayState() != android.media.AudioTrack.PLAYSTATE_PLAYING) {
+                    track.play();
+                }
+                // the drain: keep the face&#x27;s level on the
+                // playback head while the tail sounds (2.5)
+                publishLevel(levelAtHead(samples,
+                        track.getPlaybackHeadPosition()));
+                Thread.sleep(120);
+            }
+        } catch (Exception ignored) {
+        } finally {
+            publishLevel(0f); // the item is over: silence reads 0
+            kokoroPlaying = false;
+            armMusicTick(); // the voice is done: the music may be wanted now
+            if (track != null) {
+                try { track.stop(); } catch (Exception ignored) {}
+                try { track.release(); } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    /**
+     * The host voice&#x27;s current output level (2.4, Item A
+     * point 5 — the support hook for the face port): the RMS
+     * of the voice audio most recently written to the Kokoro
+     * player&#x27;s track, as a linear float in [0, 1] (0 = silence,
+     * 1 = full-scale). Updated per written chunk while a
+     * segment sounds; 0 while paused, while nothing is
+     * playing, and while the hold music plays — the level is
+     * the HOST&#x27;S VOICE only, never the music. On the device-
+     * TTS fallback the engine renders inside itself and no
+     * samples reach this class, so the reading stays 0 there.
+     * A single volatile read: no allocation, safe to call
+     * from any thread at any cadence.
+     */
+    public static float currentVoiceLevel() {
+        return voiceLevel;
+    }
+
+    /**
+     * Publish a voice level to both readers: this class&#x27;s own
+     * hook and StationState, where the face reads it without
+     * naming the service class (R1; 2.4 Item B bridge).
+     */
+    private static void publishLevel(float v) {
+        voiceLevel = v;
+        StationState.voiceLevel = v;
+    }
+
+    /**
+     * RMS of samples[off .. off+n) — the level hook&#x27;s whole
+     * arithmetic, kept allocation-free for the playback path:
+     * pure accumulation over the array already in hand.
+     * Package-visible so the level bench drives the shipped
+     * arithmetic itself (the house pattern for bench seams).
+     */
+    /**
+     * The level of what is SOUNDING now (2.5 mouth-sync fix):
+     * the RMS of the window of samples ending at the track&#x27;s
+     * playback head — the last ~85 ms actually played. The
+     * 2.4 hook published at WRITE time, and the track&#x27;s ~1 s
+     * buffer made the face lip-sync to audio up to a second
+     * before it was heard. Before ~64 frames have played
+     * there is nothing to hear yet: 0. Package-visible for
+     * the bench, like rmsOf.
+     */
+    static float levelAtHead(float[] samples, int headFrames) {
+        int end = Math.min(headFrames, samples.length);
+        int start = Math.max(0, end - 2048);
+        if (end - start &lt; 64) return 0f;
+        return rmsOf(samples, start, end - start);
+    }
+
+    static float rmsOf(float[] samples, int off, int n) {
+        double sumSq = 0;
+        for (int i = off; i &lt; off + n; i++) {
+            double v = samples[i];
+            sumSq += v * v;
+        }
+        return (float) Math.sqrt(sumSq / n);
+    }
+
+    // ------------------------------------------------------------ hold music
+
+    // Ben&#x27;s hold music (2.2; the four-things plan, thing 1):
+    // &quot;Airport Lounge&quot; by Kevin MacLeod (CC-BY 4.0) — the CLEAN
+    // track, re-encoded to 128 kbps and embedded as an asset.
+    // The contract: the music plays ONLY while the station is
+    // fetching or writing — running, unpaused, and no voice
+    // sounding — loops in those states, and fades out as a
+    // spoken segment begins. Never under speech. The power law
+    // holds: shutdownEngine releases the player with everything
+    // else, so off is off, music included. A failure to build
+    // the player costs the music, never the station.
+    private android.media.MediaPlayer musicPlayer;
+    private float musicLevel = 0f;
+    private static final float MUSIC_TARGET = 0.5f;
+    /** The ticker&#x27;s armed flag (3.0, Item 5 — the power
+     *  audit&#x27;s first waste): the ticker is posted only
+     *  while it has work — the music wanted, sounding, or
+     *  fading — and parks in the steady states. In 2.x it
+     *  reposted itself every 80 ms for the engine&#x27;s whole
+     *  life, ~45,000 main-thread wakes an hour, including
+     *  the whole time the voice was speaking and the music
+     *  was faded out. The state changes that can bring the
+     *  music in re-arm it: engine start, speech resuming,
+     *  a spoken item ending. */
+    private volatile boolean musicTickArmed = false;
+
+    private final Runnable musicTick = new Runnable() {
+        @Override
+        public void run() {
+            tickHoldMusic();
+            if (musicTickWanted()) {
+                mainHandler.postDelayed(this, 80);
+            } else {
+                musicTickArmed = false;
+            }
+        }
+    };
+
+    /** The music is wanted, by its contract: the station
+     *  runs, unpaused, with no voice sounding. */
+    private boolean musicWanted() {
+        return running &amp;&amp; speaking &amp;&amp; !uttering &amp;&amp; !kokoroPlaying;
+    }
+
+    /** The ticker has work: the music is wanted, or it is
+     *  still sounding or fading and a fade step can change
+     *  it. False in every steady state — the ticker parks. */
+    private boolean musicTickWanted() {
+        if (!running) {
+            return false;
+        }
+        if (musicWanted() || musicLevel &gt; 0f) {
+            return true;
+        }
+        if (musicPlayer != null) {
+            try {
+                return musicPlayer.isPlaying();
+            } catch (Exception ignored) {}
+        }
+        return false;
+    }
+
+    /** Arm the ticker if it is parked. Idempotent; called
+     *  from the state changes that can bring the music in. */
+    private void armMusicTick() {
+        if (!musicTickArmed) {
+            musicTickArmed = true;
+            mainHandler.removeCallbacks(musicTick);
+            mainHandler.post(musicTick);
+        }
+    }
+
+    private void tickHoldMusic() {
+        boolean want = musicWanted();
+        if (want) {
+            if (musicPlayer == null) {
+                musicPlayer = createMusicPlayer();
+                musicLevel = 0f;
+            }
+            if (musicPlayer != null) {
+                try {
+                    if (!musicPlayer.isPlaying()) {
+                        musicPlayer.start();
+                    }
+                } catch (Exception ignored) {}
+                if (musicLevel &lt; MUSIC_TARGET) {
+                    musicLevel = Math.min(MUSIC_TARGET, musicLevel + 0.05f);
+                    try {
+                        musicPlayer.setVolume(musicLevel, musicLevel);
+                    } catch (Exception ignored) {}
+                }
+            }
+        } else if (musicPlayer != null) {
+            // fade out — a step faster than the fade in, so the
+            // handover to the voice is clean — then hold paused
+            if (musicLevel &gt; 0f) {
+                musicLevel = Math.max(0f, musicLevel - 0.09f);
+                try {
+                    musicPlayer.setVolume(musicLevel, musicLevel);
+                } catch (Exception ignored) {}
+            }
+            if (musicLevel &lt;= 0f) {
+                try {
+                    if (musicPlayer.isPlaying()) {
+                        musicPlayer.pause();
+                    }
+                } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    /** The looping player over the embedded track; null on any failure. */
+    private android.media.MediaPlayer createMusicPlayer() {
+        try {
+            // the asset is copied out once (versioned name) so the
+            // player reads a plain file whatever the packaging did
+            java.io.File f = new java.io.File(getCacheDir(), &quot;airport_lounge_35.mp3&quot;);
+            if (!f.isFile() || f.length() == 0) {
+                java.io.InputStream in = getAssets().open(&quot;airport_lounge.mp3&quot;);
+                try {
+                    java.io.FileOutputStream out = new java.io.FileOutputStream(f);
+                    try {
+                        byte[] buf = new byte[65536];
+                        int n;
+                        while ((n = in.read(buf)) &gt; 0) {
+                            out.write(buf, 0, n);
+                        }
+                    } finally {
+                        out.close();
+                    }
+                } finally {
+                    in.close();
+                }
+            }
+            android.media.MediaPlayer mp = new android.media.MediaPlayer();
+            mp.setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build());
+            mp.setDataSource(f.getAbsolutePath());
+            mp.setLooping(true);
+            mp.setVolume(0f, 0f);
+            mp.prepare();
+            return mp;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void releaseMusic() {
+        mainHandler.removeCallbacks(musicTick);
+        musicTickArmed = false;
+        if (musicPlayer != null) {
+            try {
+                musicPlayer.stop();
+            } catch (Exception ignored) {}
+            try {
+                musicPlayer.release();
+            } catch (Exception ignored) {}
+            musicPlayer = null;
+        }
+        musicLevel = 0f;
+    }
+
+    // ------------------------------------------------------------ writer
+
+    private void writerLoop(int myEpoch) {
+        while (running &amp;&amp; ENGINE_EPOCH.isCurrent(myEpoch)) {
+            try {
+                // lane re-check: keys saved in SETUP, or edited in
+                // the linked keys file, land on their own
+                if (System.currentTimeMillis() - lastLaneCheck &gt; 45000) {
+                    lastLaneCheck = System.currentTimeMillis();
+                    String[] lk = LaneKeys.load(this);
+                    String sig = LaneKeys.signature(lk);
+                    if (!sig.equals(laneSig)) {
+                        laneSig = sig;
+                        writer = new Writer(lk[0], lk[1], lk[2]);
+                        String lp = Prefs.readPreferences(this);
+                        if (lp != null) {
+                            writer.setPreferences(lp);
+                        }
+                    }
+                    // programme machinery (list item 4): at home,
+                    // the current block&#x27;s pace sets the Writer&#x27;s
+                    // band and its emphasis starts the braid.
+                    // Whether the programme clock runs underneath
+                    // a lean is UNRULED — the schedule
+                    // applies at home only.
+                    Programme prog = dialPos == 3 ? Programme.current(this) : null;
+                    if (prog != null) {
+                        writer.setWordBand(prog.minWords, prog.maxWords);
+                        if (!prog.name.equals(lastProgrammeName)) {
+                            lastProgrammeName = prog.name;
+                            int si = prog.strandIndex();
+                            if (si &gt;= 0) {
+                                strand = braidIndexOfBuiltin(si);
+                            }
+                        }
+                    } else {
+                        writer.setWordBand(-1, -1);
+                        lastProgrammeName = &quot;&quot;;
+                    }
+                }
+// the stack law (3.0, Item 1): the loop produces
+                // by LEVEL. While the stack has room it runs
+                // a cycle — one story, or the bulletin&#x27;s two —
+                // back to back until the stack stands at ten;
+                // at ten it waits on the leave latch, and one
+                // leave owes exactly one cycle. The empty
+                // stack is simply the widest room there is:
+                // the old empty-buffer rule stands inside
+                // this one.
+                if (!ProductionTrigger.hasRoom(buffer.size())) {
+                    if (!trigger.awaitLeave(2000)) {
+                        continue; // a breath of waiting; re-check
+                    }
+                }
+                int leanAtCycleStart = leanEpoch;
+                boolean produced = produceOne(myEpoch);
+                if (!produced &amp;&amp; leanEpoch == leanAtCycleStart
+                        &amp;&amp; ENGINE_EPOCH.isCurrent(myEpoch)) {
+                    // a fruitless cycle: breathe before the
+                    // next, so a dead feed or a refusing book
+                    // is retried on a human cadence instead of
+                    // being spun on — at any stack level now,
+                    // not only over a dry buffer, because the
+                    // level-driven loop would otherwise spin
+                    // full sweeps back to back while the book
+                    // refuses. A cycle dropped because the
+                    // lean moved is not fruitless — the new
+                    // aim is already waiting — so no breath.
+                    Thread.sleep(5000);
+                }
+            } catch (InterruptedException e) {
+                return;
+            } catch (Exception e) {
+                try {
+                    Thread.sleep(5000);
+                } catch (InterruptedException ie) {
+                    return;
+                }
+            }
+        }
+    }
+
+    /**
+     * Take the next segment from the buffer for the speaker.
+     * Both take-points (pump for the device voice,
+     * nextSpeechText for Kokoro) come through here, so no
+     * leave can be missed by either path — and no old-lean
+     * entry can slip through either: the take itself sets
+     * the old lean aside (takeForSpeaker). The dry-spell
+     * bridge line is not a take — it is made, not taken —
+     * and never comes through here.
+     */
+    private String[] takeFromBuffer() {
+        return takeForSpeaker(buffer, leanEpoch, trigger);
+    }
+
+    /**
+     * Refresh the listener&#x27;s topics from the shelf and
+     * stand them in the Scout&#x27;s registry (3.5): the one
+     * load the service has always made, now with its
+     * registration behind it, so every resolution below —
+     * aim, braid, lean, labels — reads the registry by
+     * name, the built-ins and the listener&#x27;s topics
+     * through the same door.
+     */
+    private void syncTopics() {
+        customTopics = Topics.load();
+        Topics.syncRegistry(customTopics);
+    }
+
+    /** The home braid&#x27;s turn order, from the live toggles:
+     *  every strand&#x27;s SETUP switch is keyed by its name
+     *  (&quot;strandEnabled:&lt;name&gt;&quot; in the station preferences,
+     *  on by default) — the same key and the same default
+     *  for a built-in and a listener&#x27;s topic alike (3.5).
+     *  Scout.braidKeys owns the order itself: the registry
+     *  in its order, minus the switched off. */
+    private List&lt;String&gt; currentBraidKeys() {
+        java.util.Set&lt;String&gt; off = new java.util.HashSet&lt;String&gt;();
+        for (String n : Scout.strandNames()) {
+            if (!strandEnabled(n)) {
+                off.add(n);
+            }
+        }
+        return Scout.braidKeys(off);
+    }
+
+    /** A built-in strand&#x27;s position in the current braid
+     *  order — where the braid resumes for that strand —
+     *  or 0 when it is not in the order (switched off). */
+    private int braidIndexOfBuiltin(int si) {
+        int idx = currentBraidKeys().indexOf(Scout.STRANDS[si]);
+        return idx &gt;= 0 ? idx : 0;
+    }
+
+    /**
+     * The aim one cycle gathers — a registered strand&#x27;s
+     * NAME, read fresh on every cycle, which is what makes
+     * a lean change immediate (3.0, Item 2): a custom lean
+     * names its topic; a built-in lean names its strand;
+     * home names the braid position, which advances one
+     * turn per cycle over the strands switched on in
+     * SETUP — the registry in its order: built-ins first,
+     * then the listener&#x27;s topics in shelf-file order.
+     * There is one resolution for both species because
+     * there is one species now (3.5 — the Identity Plan):
+     * the Aim class and its builtin/custom fork are gone,
+     * and the gather the name walks is the Scout&#x27;s one
+     * gather. Null when the braid stands empty (everything
+     * off): the cycle ends before it begins, as the old
+     * -1 did.
+     *
+     * A custom lean whose name has left the registry —
+     * removed in the drawer, or the file edited under the
+     * station — falls back to SYNC here, at the moment of
+     * the cycle, exactly as it does at engine start.
+     */
+    private String pickAim() {
+        syncTopics();
+        if (!leanTopic.isEmpty()) {
+            if (Scout.strand(leanTopic) != null) {
+                return leanTopic;
+            }
+            leanTopic = &quot;&quot;;
+            dialPos = 3;
+            persistLean();
+            publish();
+        }
+        if (dialPos &gt;= 0 &amp;&amp; dialPos &lt;= 2) {
+            return Scout.STRANDS[dialPos];
+        }
+        List&lt;String&gt; keys = currentBraidKeys();
+        if (keys.isEmpty()) {
+            return null;
+        }
+        int idx = strand % keys.size();
+        if (idx &lt; 0) {
+            idx += keys.size();
+        }
+        strand = idx + 1;
+        return keys.get(idx);
+    }
+
+    /**
+     * One cycle of the reduced chain (2.6): make ONE story.
+     * Gather the aimed strand&#x27;s sweep; walk it freshest-
+     * first; the first story the book has not told is the
+     * story — checked once, written once, offered to the
+     * buffer. A bulletin cycle (every third produced
+     * segment, Ben&#x27;s named exception) collects two validated
+     * stories from the same sweep; a bulletin sweep that
+     * yields only one writes it as a plain story. Returns
+     * true when a segment reached the buffer.
+     */
+    private boolean produceOne(int myEpoch) throws Exception {
+        if (writer == null || !writer.hasAnyKey()) {
+            setStatus(&quot;SETUP NEEDED&quot;);
+            return false;
+        }
+        boolean opening = openingPending;
+        boolean bulletinTurn = !opening &amp;&amp; segCount % 3 == 2;
+        int nItems = bulletinTurn ? 2 : 1;
+        String aim = pickAim();
+        if (aim == null) {
+            return false;
+        }
+        // the lean this cycle produces under: it is read at
+        // the cycle&#x27;s start, stamped on the entry at its
+        // end, and a cycle whose lean moves mid-write drops
+        // its copy below instead of offering it
+        int myLean = leanEpoch;
+        if (buffer.isEmpty()) {
+            setStatus(&quot;GATHERING&quot;);
+        }
+        // the Producer pulls in here, as it always has — never
+        // in the doorway; if it cannot come up, the station
+        // runs register-less, exactly as 1.1 did
+        Producer prod = producerOrNull();
+        List&lt;Scout.Story&gt; sweep = Scout.gather(aim);
+        List&lt;Scout.Story&gt; items = new ArrayList&lt;Scout.Story&gt;();
+        for (Scout.Story st : sweep) {
+            if (items.size() &gt;= nItems) {
+                break;
+            }
+            int id = prod == null ? 0 : prod.validate(st);
+            if (id &gt;= 0) {
+                st.id = prod == null ? -1 : id;
+                items.add(st);
+            }
+        }
+        if (items.isEmpty()) {
+            return false; // the sweep held nothing the book allows
+        }
+        String kind = bulletinTurn &amp;&amp; items.size() == 2 ? &quot;bulletin&quot; : &quot;story&quot;;
+        if (!opening &amp;&amp; buffer.isEmpty() &amp;&amp; !uttering) {
+            setStatus(&quot;WRITING&quot;);
+        }
+        int seqAtStart = controlSeq;
+        // the Writer is told the previous segment&#x27;s subject
+        // and this one&#x27;s (Item E): a change is signed in at
+        // this segment&#x27;s head
+        String curLabel = labelForStrand(items.get(0).strand);
+        String text = writer.writeSegment(kind, items, opening,
+                lastSegLabel, curLabel);
+        if (seqAtStart != controlSeq || leanEpoch != myLean
+                || !ENGINE_EPOCH.isCurrent(myEpoch)) {
+            return false; // the lean moved mid-write, or this
+            // run ended under the cycle: stale copy, dropped
+        }
+        if (text == null) {
+            setStatus(&quot;WRITER WAITING&quot;);
+            Thread.sleep(10000);
+            return false;
+        }
+        if (prod != null) {
+            for (Scout.Story it : items) {
+                prod.markTold(it.id);
+            }
+        }
+        // queue entries carry the stories they tell (third
+        // element, comma-separated IDs), a voice override
+        // (fourth element; &quot;-1&quot; is the host voice), and the
+        // lean epoch they were produced under (fifth
+        // element), which is what the take-points judge
+        // them by
+        StringBuilder ids = new StringBuilder();
+        for (Scout.Story it : items) {
+            if (it.id &lt; 0) {
+                continue;
+            }
+            if (ids.length() &gt; 0) {
+                ids.append(&#x27;,&#x27;);
+            }
+            ids.append(it.id);
+        }
+        // the number expander stands between the Writer and
+        // the buffer; titles are never expanded, only speech.
+        // The bulletin is the designated guest segment: it
+        // carries the second voice&#x27;s sid as its override
+        String sidOverride = &quot;bulletin&quot;.equals(kind)
+                ? String.valueOf(guestSid()) : &quot;-1&quot;;
+        buffer.offer(new String[]{Numbers.expand(text), items.get(0).title,
+                ids.toString(), sidOverride, String.valueOf(myLean)});
+        lastSegLabel = curLabel;
+        segCount++;
+        openingPending = false;
+        trigger.signalChange(); // a story landed: the dry
+        // generation loop wakes on the event, not on a poll
+        pump();
+        return true;
+    }
+
+    /**
+     * Manage topics, service side (list item 3): SETUP&#x27;s
+     * per-strand switches live in the &quot;station&quot; preferences
+     * as &quot;strandEnabled:&lt;name&gt;&quot; (default on) — one key by
+     * name for every strand, built-in or the listener&#x27;s
+     * own (3.5). A strand switched off leaves the home
+     * braid.
+     */
+    private boolean strandEnabled(String name) {
+        return getSharedPreferences(&quot;station&quot;, MODE_PRIVATE)
+                .getBoolean(&quot;strandEnabled:&quot; + name, true);
+    }
+
+    /** The spoken subject label for a strand name (Item E):
+     *  the label its registration carries (3.5) — a
+     *  built-in&#x27;s standing label, a listener&#x27;s own topic
+     *  its own name (3.2&#x27;s law, now the registry&#x27;s). A name
+     *  that is not registered labels itself, as it did. */
+    private static String labelForStrand(String strandName) {
+        if (strandName == null) {
+            return HOME_LABEL;
+        }
+        Scout.Strand s = Scout.strand(strandName);
+        if (s != null) {
+            return s.label;
+        }
+        return strandName;
+    }
+
+    // ------------------------------------------------------------ plumbing
+
+    private boolean requestFocus() {
+        if (audioManager == null) {
+            return false;
+        }
+        if (focusRequest == null) {
+            focusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build())
+                    .setOnAudioFocusChangeListener(focusListener)
+                    .build();
+        }
+        return audioManager.requestAudioFocus(focusRequest)
+                == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+    }
+
+    private void abandonFocus() {
+        if (audioManager != null &amp;&amp; focusRequest != null) {
+            try {
+                audioManager.abandonAudioFocusRequest(focusRequest);
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private void registerNoisy() {
+        if (!noisyRegistered) {
+            registerReceiver(noisyReceiver,
+                    new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
+            noisyRegistered = true;
+        }
+    }
+
+    private void unregisterNoisy() {
+        if (noisyRegistered) {
+            try {
+                unregisterReceiver(noisyReceiver);
+            } catch (Exception ignored) {}
+            noisyRegistered = false;
+        }
+    }
+
+    /** The station&#x27;s mode line, for the session metadata:
+     *  the home mix at SYNC, the lean named by its topic
+     *  while leaning (3.0, Item 2 — no dive, no switch). */
+    private String modeText() {
+        if (!leanTopic.isEmpty()) {
+            return &quot;LEANING \u2014 &quot; + leanTopic.toUpperCase();
+        }
+        return dialPos == 3 ? &quot;HOME \u2014 THE FULL MIX&quot;
+                : &quot;LEANING \u2014 &quot; + StationState.DIAL_STOPS[dialPos];
+    }
+
+    /**
+     * Publish the station&#x27;s state to the lock-screen session,
+     * called wherever the notification is refreshed — the same
+     * moments the face hears about a change.
+     */
+    private void publishSessionState() {
+        if (mediaSession == null) {
+            return;
+        }
+        long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
+                | PlaybackState.ACTION_STOP | PlaybackState.ACTION_SKIP_TO_NEXT;
+        int state = !running ? PlaybackState.STATE_STOPPED
+                : speaking ? PlaybackState.STATE_PLAYING
+                : PlaybackState.STATE_PAUSED;
+        mediaSession.setPlaybackState(new PlaybackState.Builder()
+                .setActions(actions)
+                .setState(state, 0, speaking ? 1f : 0f)
+                .build());
+        mediaSession.setMetadata(new MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, &quot;sync fm&quot;)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST,
+                        status + &quot; \u00b7 &quot; + modeText())
+                .build());
+    }
+
+    private void updateNotification() {
+        publishSessionState();
+        publish();
+        NotificationManager nm =
+                (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null &amp;&amp; running) {
+            nm.notify(NOTIFICATION_ID, buildNotification());
+        }
+    }
+
+    private Notification buildNotification() {
+        // The face is named by string, never by class reference:
+        // this class must not drag the face into its own loading,
+        // and the tree must compile before the face lands (R1).
+        Intent open = new Intent();
+        open.setComponent(new ComponentName(getPackageName(),
+                &quot;ca.mrnight.syncfm.MainActivity&quot;));
+        open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent content = PendingIntent.getActivity(
+                this, 0, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        Intent toggle = new Intent(this, PlaybackService.class);
+        toggle.setAction(StationState.ACTION_TOGGLE);
+        PendingIntent togglePi = PendingIntent.getService(
+                this, 1, toggle,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        Intent stop = new Intent(this, PlaybackService.class);
+        stop.setAction(StationState.ACTION_STOP);
+        PendingIntent stopPi = PendingIntent.getService(
+                this, 2, stop,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        Notification.Builder b = new Notification.Builder(this, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_media_play)
+                .setContentTitle(&quot;sync fm&quot;)
+                .setContentText(status)
+                .setContentIntent(content)
+                .setOngoing(true)
+                .addAction(0, speaking ? &quot;Pause&quot; : &quot;Play&quot;, togglePi)
+                .addAction(0, &quot;Stop&quot;, stopPi);
+        return b.build();
+    }
+
+    @Override
+    public void onDestroy() {
+        shutdownEngine();
+        if (mediaSession != null) {
+            mediaSession.release();
+            mediaSession = null;
+        }
+        super.onDestroy();
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
+}
+</pre>
+</body></html>

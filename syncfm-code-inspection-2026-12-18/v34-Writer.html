@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en-CA"><head><meta charset="utf-8">
+<title>sync fm 3.4 — Writer.java</title></head>
+<body>
+<h1>sync fm 3.4 — Writer.java</h1>
+<p>Whole file, unedited, from the apk/syncfm-34 source tree of sync fm 3.4. Published 2026-12-18 for first-hand inspection by Alex (ChatGPT), at Ben Kraft's direction.</p>
+<pre>package ca.mrnight.syncfm;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * The Writer (framework only). Pooled lanes, tried in the order the
+ * local station proved: Groq -&gt; OpenRouter -&gt; NVIDIA, all
+ * OpenAI-shaped chat calls with the proven models. Keys come from
+ * the app&#x27;s own setup, stored only on this phone.
+ *
+ * 2.3 (Item C — Ben&#x27;s stall budget, 2026-12-17 13:20, corrected
+ * 13:24): &quot;it should be 10 seconds unless work is happening.&quot;
+ * The budget measures SILENCE, not duration. Every lane call is
+ * streamed, so work is observable chunk by chunk, and runs on a
+ * worker thread under a supervisor: if no output has arrived
+ * within SILENCE_BUDGET_MS of the call starting — or a gap of
+ * that length opens mid-stream — the call is abandoned, the
+ * connection is cut, and the pool fails over to the next lane.
+ * While output is flowing the call is never cut for time: a
+ * Writer mid-generation runs to completion. The standing 90 s
+ * socket read timeout remains inside the exchange as an outer
+ * backstop only. A late return from an abandoned call can never
+ * surface: the supervisor has already returned null to the
+ * caller, the connection is disconnected, and the worker&#x27;s
+ * eventual result is read by no one.
+ *
+ * 2.3 (Item E — transitions, Ben 2026-12-17 13:40): a segment
+ * used to end by announcing the next one (&quot;and now we&#x27;re going
+ * to go talk about this&quot;) — a guess, since the writer of
+ * segment N cannot know what N+1 will be, and reality kept
+ * contradicting it. The law now: a segment ENDS CLEAN, with no
+ * forward references ever; and when a segment&#x27;s strand differs
+ * from the previous segment&#x27;s, the segment OPENS with a
+ * sign-in naming the turn, written by its own writer, who
+ * knows exactly what the story is. The write path passes both
+ * strands into the prompt assembly (buildUserPrompt); bulletin
+ * segments keep their form but end clean like everything else.
+ */
+public class Writer {
+
+    static final String SYSTEM =
+            &quot;You are the presenter-writer of sync fm, a calm around-the-clock radio programme &quot;
+            + &quot;in the BBC tradition. Write ONLY the words the presenter speaks, as plain prose: no &quot;
+            + &quot;markdown, no headings, no stage directions, no bullet points, no web addresses. Write &quot;
+            + &quot;for the ear: measured pace, clear sentences. Use ONLY the facts in the source items &quot;
+            + &quot;you are given; invent nothing, add no facts of your own. Where natural, name the &quot;
+            + &quot;source in words, for example &#x27;according to ScienceDaily&#x27;. &quot;
+            + &quot;Length: between 150 and 190 words. &quot;
+            + &quot;ONE BROADCAST: sync fm is a single continuous programme that never &quot;
+            + &quot;ends and never closes. Every segment is one movement inside it, not a programme &quot;
+            + &quot;of its own. Unless the task says this is the opening segment, the broadcast is &quot;
+            + &quot;already under way when you begin and continues after you: do not greet the &quot;
+            + &quot;listener, do not welcome them, and never sign off or close — no good morning, &quot;
+            + &quot;no good evening, no good night, no &#x27;that&#x27;s all for now&#x27;, no &#x27;until next time&#x27;, &quot;
+            + &quot;nothing that ends anything. Begin in the flow of the programme. &quot;
+            + &quot;END CLEAN: every segment ends with its own story and nothing else. Never &quot;
+            + &quot;announce, trail or promise what comes next — no &#x27;coming up&#x27;, no &#x27;next we &quot;
+            + &quot;turn to&#x27;, no naming a topic you are not presenting. You cannot know what &quot;
+            + &quot;follows your segment; a turn is signed in at the head of the segment that &quot;
+            + &quot;makes it, never trailed at the tail of yours. A sign-off is a sign-off.&quot;;
+
+    // package-visible (2.8) so LaneDiagnostic traces the real
+    // table instead of a copy that could drift from it
+    static final String[][] LANES = {
+            {&quot;groq&quot;, &quot;https://api.groq.com/openai/v1/chat/completions&quot;, &quot;openai/gpt-oss-120b&quot;},
+            {&quot;openrouter&quot;, &quot;https://openrouter.ai/api/v1/chat/completions&quot;, &quot;nvidia/nemotron-3-ultra-550b-a55b:free&quot;},
+            {&quot;nvidia&quot;, &quot;https://integrate.api.nvidia.com/v1/chat/completions&quot;, &quot;nvidia/nemotron-3-ultra-550b-a55b&quot;},
+    };
+
+    /** Ben&#x27;s stall budget: ten seconds of silence, never ten
+     *  seconds of work. */
+    static final long SILENCE_BUDGET_MS = 10000L;
+
+    /** Lane exchanges run here, one worker per call, so the
+     *  supervisor can walk away from a silent lane without
+     *  waiting for its socket to die. Daemon threads: an
+     *  abandoned worker never holds the station open. */
+    private static final ExecutorService LANE_POOL =
+            Executors.newCachedThreadPool(new ThreadFactory() {
+                @Override
+                public Thread newThread(Runnable r) {
+                    Thread t = new Thread(r, &quot;syncfm-lane&quot;);
+                    t.setDaemon(true);
+                    return t;
+                }
+            });
+
+    private final String[] keys; // parallel to LANES
+    public String lastLane = &quot;&quot;;
+
+    private volatile int bandMin = 150;
+    private volatile int bandMax = 190;
+    private volatile String preferences = null;
+
+    /**
+     * The programme&#x27;s pace: the segment length band (list item 4).
+     * The defaults are the station&#x27;s proven 150–190; a programme
+     * block replaces them while it runs. A non-positive band
+     * restores the defaults.
+     */
+    public void setWordBand(int min, int max) {
+        if (min &lt;= 0 || max &lt;= min) {
+            bandMin = 150;
+            bandMax = 190;
+        } else {
+            bandMin = min;
+            bandMax = max;
+        }
+    }
+
+    /**
+     * The listener&#x27;s own preferences passage, read from their
+     * Userpreference.md (list item 8, first cut). It rides in the
+     * system prompt as a clearly labelled passage; null clears it.
+     * The file is read, not learned into.
+     */
+    public void setPreferences(String prefs) {
+        preferences = prefs == null || prefs.trim().length() == 0
+                ? null : prefs.trim();
+    }
+
+    /** The system prompt with the current band and listener file. */
+    private String systemText() {
+        String s = SYSTEM;
+        if (bandMin != 150 || bandMax != 190) {
+            s = s.replace(&quot;between 150 and 190 words&quot;,
+                    &quot;between &quot; + bandMin + &quot; and &quot; + bandMax + &quot; words&quot;);
+        }
+        if (preferences != null) {
+            s = s + &quot;\n\nListener preferences, from the listener&#x27;s own file &quot;
+                    + &quot;(let them shape emphasis and manner only; the facts &quot;
+                    + &quot;still come only from the source items):\n&quot; + preferences;
+        }
+        return s;
+    }
+
+    public Writer(String groqKey, String openrouterKey, String nvidiaKey) {
+        keys = new String[]{
+                groqKey == null ? &quot;&quot; : groqKey.trim(),
+                openrouterKey == null ? &quot;&quot; : openrouterKey.trim(),
+                nvidiaKey == null ? &quot;&quot; : nvidiaKey.trim(),
+        };
+    }
+
+    public boolean hasAnyKey() {
+        for (String k : keys) {
+            if (k.length() &gt; 8) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Assemble the user prompt for one segment (2.3, Item E:
+     * factored out of writeSegment so the bench can read the
+     * exact assembled text). prevLabel names the subject of the
+     * previous segment and curLabel this segment&#x27;s — the
+     * station&#x27;s own topic labels (&quot;artificial intelligence&quot;,
+     * &quot;science&quot;, &quot;space&quot;, &quot;the full mix&quot;); prevLabel is null
+     * for the first segment of a broadcast and for a deck
+     * slice, whose writer cannot know what will precede it.
+     *
+     * The transition law rides here: a story segment whose
+     * subject differs from the previous segment&#x27;s opens with a
+     * sign-in naming the turn; every segment ends clean.
+     */
+    String buildUserPrompt(String kind, List&lt;Scout.Story&gt; items, boolean opening,
+                           String prevLabel, String curLabel) {
+        StringBuilder facts = new StringBuilder();
+        for (Scout.Story it : items) {
+            facts.append(&quot;- (&quot;).append(it.source).append(&quot;, &quot;).append(it.date).append(&quot;) &quot;)
+                    .append(it.title).append(&quot;: &quot;).append(it.gist).append(&quot;\n&quot;);
+        }
+        String task;
+        if (opening) {
+            task = &quot;This is the opening segment, the moment the listener switches on. Begin &quot;
+                    + &quot;with the words &#x27;This is sync fm.&#x27; Then welcome the listener &quot;
+                    + &quot;briefly, and present the following story. End clean, with the &quot;
+                    + &quot;story itself: never announce what comes next, and never sign off.&quot;;
+        } else if (&quot;bulletin&quot;.equals(kind)) {
+            task = &quot;Write a short news bulletin segment presenting the following two items in &quot;
+                    + &quot;sequence, with a brief spoken link between them. The broadcast is already &quot;
+                    + &quot;under way: no greeting, no welcome, no sign-off. End clean, with &quot;
+                    + &quot;the second item itself: never announce what comes next.&quot;;
+        } else {
+            task = &quot;Write a story segment presenting the following item. The broadcast is &quot;
+                    + &quot;already under way and continues after this story: no greeting, no &quot;
+                    + &quot;welcome, no sign-off. &quot;;
+            if (prevLabel != null &amp;&amp; curLabel != null
+                    &amp;&amp; !prevLabel.equals(curLabel)) {
+                task += &quot;This story turns the programme to a new subject: until now it &quot;
+                        + &quot;has been &quot; + prevLabel + &quot;; this story is &quot; + curLabel + &quot;. &quot;
+                        + &quot;Open with a brief sign-in in your own natural voice that &quot;
+                        + &quot;names the turn — in the manner of &#x27;alright, now we&#x27;re going &quot;
+                        + &quot;to switch lanes and talk about &quot; + curLabel + &quot;&#x27; — then go &quot;
+                        + &quot;straight into the story, and do not look back at the &quot;
+                        + &quot;previous subject beyond the sign-in itself. &quot;;
+            } else {
+                task += &quot;Open in the flow of the programme. &quot;;
+            }
+            task += &quot;End clean, with the story itself: never announce what comes next.&quot;;
+        }
+        return task + &quot;\n\nSource items:\n&quot; + facts;
+    }
+
+    /** Write one segment; null when every lane fails. */
+    public String writeSegment(String kind, List&lt;Scout.Story&gt; items, boolean opening,
+                               String prevLabel, String curLabel) {
+        String user = buildUserPrompt(kind, items, opening, prevLabel, curLabel);
+        String text = callLanes(user, null, null);
+        if (text != null &amp;&amp; wordCount(text) &lt; bandMin - 40) {
+            String retry = callLanes(user, text,
+                    &quot;That was too short. Rewrite it in full, between &quot; + bandMin
+                            + &quot; and &quot; + bandMax + &quot; words, &quot;
+                            + &quot;using the same source items.&quot;);
+            if (retry != null) {
+                text = retry;
+            }
+        }
+        return text == null ? null : guardEdges(text, opening);
+    }
+
+    /**
+     * Edge guard for the one-broadcast law (Amendments 01 + 02): a
+     * greeting may appear only in the opening segment, and a sign-off
+     * may appear nowhere. Strips a greeting first sentence (non-opening
+     * segments) and a sign-off last sentence (every segment); the body
+     * of a segment is never touched, and a segment is never emptied.
+     */
+    static String guardEdges(String text, boolean opening) {
+        String[] sents = text.split(&quot;(?&lt;=[.!?])\\s+&quot;);
+        List&lt;String&gt; keep = new ArrayList&lt;&gt;();
+        for (String s : sents) {
+            if (!s.trim().isEmpty()) {
+                keep.add(s.trim());
+            }
+        }
+        if (!opening &amp;&amp; keep.size() &gt; 1 &amp;&amp; isGreeting(keep.get(0))) {
+            keep.remove(0);
+        }
+        if (keep.size() &gt; 1 &amp;&amp; isSignOff(keep.get(keep.size() - 1))) {
+            keep.remove(keep.size() - 1);
+        }
+        return String.join(&quot; &quot;, keep);
+    }
+
+    private static boolean isGreeting(String sentence) {
+        String s = sentence.toLowerCase();
+        return s.contains(&quot;good morning&quot;) || s.contains(&quot;good afternoon&quot;)
+                || s.contains(&quot;good evening&quot;) || s.contains(&quot;good night&quot;)
+                || s.contains(&quot;welcome&quot;);
+    }
+
+    private static boolean isSignOff(String sentence) {
+        String s = sentence.toLowerCase();
+        String[] marks = {&quot;good night&quot;, &quot;goodnight&quot;, &quot;that&#x27;s all for now&quot;,
+                &quot;that is all for now&quot;, &quot;that&#x27;s all for tonight&quot;, &quot;until next time&quot;,
+                &quot;until tomorrow&quot;, &quot;thank you for listening&quot;, &quot;thanks for listening&quot;,
+                &quot;thanks for joining&quot;, &quot;thank you for joining&quot;, &quot;sleep well&quot;,
+                &quot;rest well&quot;, &quot;join us again&quot;, &quot;we&#x27;ll be back&quot;, &quot;signing off&quot;};
+        for (String m : marks) {
+            if (s.contains(m)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** A one-line presenter bridge for a dial change; null when lanes fail. */
+    public String writeBridge(String oldLabel, String newLabel) {
+        String prompt = &quot;Write ONE short presenter bridge for a change of subject, from &quot;
+                + oldLabel + &quot; to &quot; + newLabel + &quot;: one or two calm sentences, &quot;
+                + &quot;15 to 30 words, in the manner of &#x27;let us turn now to...&#x27;. Plain prose only.&quot;;
+        return callLanes(prompt, null, null, 8);
+    }
+
+    private String callLanes(String user, String priorAssistant, String followup) {
+        return callLanes(user, priorAssistant, followup, 40);
+    }
+
+    private String callLanes(String user, String priorAssistant, String followup, int minWords) {
+        for (int i = 0; i &lt; LANES.length; i++) {
+            if (keys[i].length() &lt;= 8) {
+                continue;
+            }
+            try {
+                String out = callLane(LANES[i][1], LANES[i][2], keys[i], user,
+                        priorAssistant, followup);
+                if (out != null &amp;&amp; wordCount(out) &gt;= minWords) {
+                    lastLane = LANES[i][0];
+                    return clean(out);
+                }
+            } catch (Exception ignored) {}
+        }
+        return null;
+    }
+
+    /**
+     * Ben&#x27;s ruling, 2026-12-17: the Nemotron lanes run with
+     * reasoning switched off — reasoning_budget 0 in the
+     * request body. Nemotron&#x27;s streamed reasoning phase is
+     * the one the phone never survives (NVIDIA-LANE-CASE-
+     * 2026-12-17: with reasoning off, first content lands at
+     * 1.7 s instead of 12.2 s, in-band, clean stop). The
+     * Groq lane&#x27;s body is untouched — the field is a Nemotron
+     * control — and the decision rides on the lane&#x27;s model,
+     * here where the bench can drive it.
+     */
+    static boolean reasoningOffFor(String model) {
+        return model != null &amp;&amp; model.contains(&quot;nemotron&quot;);
+    }
+
+    /**
+     * One lane, under the silence budget. The exchange itself —
+     * connect, send, streamed read — runs on a lane worker; this
+     * thread supervises it. The request asks for a stream so
+     * output is observable as it arrives; a lane that answers in
+     * one plain body despite that is read whole, the same
+     * assembly either way.
+     */
+    private String callLane(String endpoint, String model, String key, String user,
+                            String priorAssistant, String followup) throws Exception {
+        JSONArray messages = new JSONArray();
+        messages.put(new JSONObject().put(&quot;role&quot;, &quot;system&quot;).put(&quot;content&quot;, systemText()));
+        messages.put(new JSONObject().put(&quot;role&quot;, &quot;user&quot;).put(&quot;content&quot;, user));
+        if (priorAssistant != null &amp;&amp; followup != null) {
+            messages.put(new JSONObject().put(&quot;role&quot;, &quot;assistant&quot;).put(&quot;content&quot;, priorAssistant));
+            messages.put(new JSONObject().put(&quot;role&quot;, &quot;user&quot;).put(&quot;content&quot;, followup));
+        }
+        JSONObject body = new JSONObject();
+        body.put(&quot;model&quot;, model);
+        body.put(&quot;messages&quot;, messages);
+        body.put(&quot;max_tokens&quot;, 3200);
+        body.put(&quot;temperature&quot;, 0.7);
+        body.put(&quot;stream&quot;, true);
+        if (reasoningOffFor(model)) {
+            body.put(&quot;reasoning_budget&quot;, 0);
+        }
+        final byte[] payload = body.toString().getBytes(StandardCharsets.UTF_8);
+
+        final HttpURLConnection c = (HttpURLConnection) new URL(endpoint).openConnection();
+        c.setRequestMethod(&quot;POST&quot;);
+        c.setRequestProperty(&quot;Authorization&quot;, &quot;Bearer &quot; + key);
+        c.setRequestProperty(&quot;Content-Type&quot;, &quot;application/json&quot;);
+        // the connect has the same ten seconds of silence to beat;
+        // the 90 s read timeout stays as the outer backstop inside
+        // the exchange — the working budget is the supervisor&#x27;s
+        c.setConnectTimeout(10000);
+        c.setReadTimeout(90000);
+        c.setDoOutput(true);
+
+        final AtomicLong progress = new AtomicLong(System.currentTimeMillis());
+        Callable&lt;String&gt; exchange = new Callable&lt;String&gt;() {
+            @Override
+            public String call() {
+                try {
+                    OutputStream os = c.getOutputStream();
+                    try {
+                        os.write(payload);
+                    } finally {
+                        os.close();
+                    }
+                    int code = c.getResponseCode();
+                    if (code &lt; 200 || code &gt;= 300) {
+                        return null;
+                    }
+                    InputStream in = c.getInputStream();
+                    try {
+                        return assembleStream(in, progress);
+                    } finally {
+                        try { in.close(); } catch (Exception ignored) {}
+                    }
+                } catch (Exception e) {
+                    return null;
+                }
+            }
+        };
+        return supervise(exchange, progress, SILENCE_BUDGET_MS, new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    c.disconnect();
+                } catch (Exception ignored) {}
+            }
+        });
+    }
+
+    /**
+     * Run one lane exchange under the silence budget. Polls the
+     * worker&#x27;s progress stamp: output arriving resets the clock,
+     * and only silence — from the call&#x27;s start, or between
+     * chunks — can abandon the call. On abandonment the abandon
+     * hook runs (the connection is cut) and null returns at
+     * once; whatever the worker produces afterwards is a late
+     * return and is read by no one, so it can never reach the
+     * buffer or the book.
+     */
+    static String supervise(Callable&lt;String&gt; work, AtomicLong progress,
+                            long silenceMs, Runnable abandon) {
+        Future&lt;String&gt; fut;
+        try {
+            fut = LANE_POOL.submit(work);
+        } catch (Exception e) {
+            return null;
+        }
+        while (!fut.isDone()) {
+            if (System.currentTimeMillis() - progress.get() &gt; silenceMs) {
+                if (abandon != null) {
+                    try { abandon.run(); } catch (Exception ignored) {}
+                }
+                fut.cancel(false);
+                return null;
+            }
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                if (abandon != null) {
+                    try { abandon.run(); } catch (Exception ignored) {}
+                }
+                fut.cancel(false);
+                return null;
+            }
+        }
+        try {
+            return fut.get();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * Assemble a lane&#x27;s answer from its response stream, stamping
+     * progress at every line read — a data chunk, a heartbeat
+     * comment, any bytes at all are work happening. Streamed
+     * (SSE) answers are accumulated delta by delta; a plain
+     * one-body answer is parsed whole at the end. Null when the
+     * stream dies or carries no content.
+     */
+    static String assembleStream(InputStream in, AtomicLong progress) {
+        StringBuilder content = new StringBuilder();
+        StringBuilder plain = new StringBuilder();
+        boolean sse = false;
+        try {
+            BufferedReader r = new BufferedReader(
+                    new InputStreamReader(in, StandardCharsets.UTF_8));
+            String line;
+            while ((line = r.readLine()) != null) {
+                if (progress != null) {
+                    progress.set(System.currentTimeMillis());
+                }
+                if (line.startsWith(&quot;data:&quot;)) {
+                    sse = true;
+                    String payload = line.substring(5).trim();
+                    if (&quot;[DONE]&quot;.equals(payload)) {
+                        break;
+                    }
+                    String frag = extractContent(payload);
+                    if (frag != null) {
+                        content.append(frag);
+                    }
+                } else if (line.startsWith(&quot;:&quot;)) {
+                    // a stream heartbeat: work happening, nothing to add
+                } else if (line.trim().length() &gt; 0) {
+                    plain.append(line).append(&#x27;\n&#x27;);
+                }
+            }
+        } catch (Exception e) {
+            return null;
+        }
+        if (sse) {
+            return content.length() == 0 ? null : content.toString();
+        }
+        if (plain.length() &gt; 0) {
+            String frag = extractContent(plain.toString());
+            return frag == null || frag.length() == 0 ? null : frag;
+        }
+        return null;
+    }
+
+    /**
+     * The value of the first &quot;content&quot; string in a chunk of lane
+     * JSON — a streamed delta&#x27;s, or a whole body&#x27;s message —
+     * unescaped; null when the chunk carries none (a role-only
+     * delta, a reasoning chunk, a null content). Hand-parsed so
+     * the assembly has no JSON-library dependency: the chunk
+     * shapes are the three lanes&#x27; own, and the bench drives
+     * this exact code.
+     */
+    static String extractContent(String json) {
+        int i = json.indexOf(&quot;\&quot;content\&quot;&quot;);
+        if (i &lt; 0) {
+            return null;
+        }
+        int colon = json.indexOf(&#x27;:&#x27;, i + 9);
+        if (colon &lt; 0) {
+            return null;
+        }
+        int p = colon + 1;
+        while (p &lt; json.length()
+                &amp;&amp; (json.charAt(p) == &#x27; &#x27; || json.charAt(p) == &#x27;\t&#x27;)) {
+            p++;
+        }
+        if (p &gt;= json.length() || json.charAt(p) != &#x27;&quot;&#x27;) {
+            return null; // null or non-string content carries no words
+        }
+        return parseJsonString(json, p);
+    }
+
+    /** A JSON string literal starting at its opening quote. */
+    private static String parseJsonString(String json, int quoteAt) {
+        StringBuilder sb = new StringBuilder();
+        int p = quoteAt + 1;
+        while (p &lt; json.length()) {
+            char ch = json.charAt(p);
+            if (ch == &#x27;&quot;&#x27;) {
+                return sb.toString();
+            }
+            if (ch == &#x27;\\&#x27; &amp;&amp; p + 1 &lt; json.length()) {
+                char esc = json.charAt(p + 1);
+                switch (esc) {
+                    case &#x27;n&#x27;: sb.append(&#x27;\n&#x27;); p += 2; break;
+                    case &#x27;t&#x27;: sb.append(&#x27;\t&#x27;); p += 2; break;
+                    case &#x27;r&#x27;: sb.append(&#x27;\r&#x27;); p += 2; break;
+                    case &#x27;b&#x27;: sb.append(&#x27;\b&#x27;); p += 2; break;
+                    case &#x27;f&#x27;: sb.append(&#x27;\f&#x27;); p += 2; break;
+                    case &#x27;/&#x27;: sb.append(&#x27;/&#x27;); p += 2; break;
+                    case &#x27;\\&#x27;: sb.append(&#x27;\\&#x27;); p += 2; break;
+                    case &#x27;&quot;&#x27;: sb.append(&#x27;&quot;&#x27;); p += 2; break;
+                    case &#x27;u&#x27;:
+                        if (p + 5 &lt; json.length()) {
+                            try {
+                                sb.append((char) Integer.parseInt(
+                                        json.substring(p + 2, p + 6), 16));
+                            } catch (Exception ignored) {}
+                            p += 6;
+                        } else {
+                            p = json.length();
+                        }
+                        break;
+                    default: sb.append(esc); p += 2; break;
+                }
+            } else {
+                sb.append(ch);
+                p++;
+            }
+        }
+        return sb.toString();
+    }
+
+    static String clean(String text) {
+        text = text.replaceAll(&quot;[#*_`&gt;]+&quot;, &quot;&quot;);
+        text = text.replaceAll(&quot;https?://\\S+&quot;, &quot;&quot;);
+        text = text.replaceAll(&quot;\\s+&quot;, &quot; &quot;);
+        return text.trim();
+    }
+
+    static int wordCount(String text) {
+        String t = text.trim();
+        return t.length() == 0 ? 0 : t.split(&quot;\\s+&quot;).length;
+    }
+}
+</pre>
+</body></html>

@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en-CA"><head><meta charset="utf-8">
+<title>sync fm 3.4 — Producer.java</title></head>
+<body>
+<h1>sync fm 3.4 — Producer.java</h1>
+<p>Whole file, unedited, from the apk/syncfm-34 source tree of sync fm 3.4. Published 2026-12-18 for first-hand inspection by Alex (ChatGPT), at Ben Kraft's direction.</p>
+<pre>package ca.mrnight.syncfm;
+
+import android.content.Context;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileReader;
+import java.io.FileWriter;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * The Producer (Ben, 2026-12-16): the chair between the Scout and
+ * the Writer. &quot;We have no one to validate if that story has been
+ * told or not so as along with the scout and writer we need a
+ * producer he summarizes what the scout finds compares it to
+ * stories already told determines if it&#x27;s new then it goes to
+ * the writer.&quot;
+ *
+ * Every story carries an ID number, assigned here. A story is no
+ * longer fresh as soon as it is told (Ben&#x27;s governing sentence).
+ * There is no expiry on the book.
+ *
+ * The told register is register v2: every told entry carries
+ * its ID, title, source link, the moment it was told, and its
+ * gist, in told-register.txt on the shelf (the app&#x27;s private
+ * folder when the shelf grant is absent). Register files
+ * written before 2.3 (v1: ID + title lines) still load in
+ * full: those entries carry no link, gist or timestamp. New
+ * lines are always written in v2 form, so a live register
+ * migrates forward line by line without ever losing an entry;
+ * the private→shelf merge (2.1) carries the v2 fields across
+ * with the story. The register&#x27;s fields and file format are
+ * unchanged by 2.9.
+ *
+ * 2.9 — the doorway stripped to certainty (Ben&#x27;s tap,
+ * 2026-12-17 17:50; SYNC-FM-2.9-SCOPE-2026-12-17; the case in
+ * NVIDIA-LANE-CASE-2026-12-17). The 1.1 comparison named the
+ * difference between the station that worked and the station
+ * that gathers: 1.1&#x27;s cycle had one gate — &quot;have we aired
+ * this exact title?&quot; — and everything since was added in that
+ * doorway. The resemblance machinery that grew there (the
+ * book&#x27;s title-similarity and gist-sameness refusals of 2.0,
+ * the grey zone and the context judge of 2.3, whose unjudged
+ * default was treated-as-told) is REMOVED, code and all. A
+ * candidate is now refused only on proof: its normalised
+ * title matches a told entry exactly, or its source link
+ * matches a told entry. The link and gist still ride in the
+ * register — the link is one of the two proofs — but
+ * sameness of wording no longer refuses anything, and no lane
+ * is ever consulted on the way to the pen. The named cost is
+ * Ben&#x27;s, accepted at the tap: a story re-headlined by another
+ * outlet under a different link can air twice.
+ */
+public class Producer {
+
+    private static final Set&lt;String&gt; STOP = new HashSet&lt;String&gt;();
+    static {
+        String[] w = {&quot;the&quot;, &quot;and&quot;, &quot;for&quot;, &quot;with&quot;, &quot;that&quot;, &quot;this&quot;, &quot;from&quot;,
+                &quot;says&quot;, &quot;say&quot;, &quot;new&quot;, &quot;news&quot;, &quot;after&quot;, &quot;over&quot;, &quot;under&quot;,
+                &quot;into&quot;, &quot;will&quot;, &quot;has&quot;, &quot;have&quot;, &quot;are&quot;, &quot;was&quot;, &quot;were&quot;, &quot;its&quot;,
+                &quot;it&quot;, &quot;in&quot;, &quot;on&quot;, &quot;of&quot;, &quot;to&quot;, &quot;a&quot;, &quot;an&quot;, &quot;as&quot;, &quot;at&quot;, &quot;by&quot;,
+                &quot;be&quot;, &quot;or&quot;, &quot;not&quot;, &quot;but&quot;, &quot;can&quot;, &quot;could&quot;, &quot;would&quot;, &quot;how&quot;,
+                &quot;why&quot;, &quot;what&quot;, &quot;when&quot;, &quot;who&quot;, &quot;his&quot;, &quot;her&quot;, &quot;their&quot;, &quot;our&quot;,
+                &quot;your&quot;, &quot;than&quot;, &quot;then&quot;, &quot;more&quot;, &quot;most&quot;, &quot;first&quot;, &quot;one&quot;,
+                &quot;two&quot;, &quot;amid&quot;, &quot;about&quot;, &quot;just&quot;, &quot;like&quot;, &quot;get&quot;, &quot;gets&quot;};
+        for (String s : w) {
+            STOP.add(s);
+        }
+    }
+
+    static class Entry {
+        int id;
+        String title;
+        String key;
+        Set&lt;String&gt; tokens;
+        boolean told;
+        /** True when this story was told in the current session
+         *  (marked told since this Producer was constructed);
+         *  entries loaded from the register file stay false. */
+        boolean sessionTold;
+        /** Register v2 fields; empty/zero for v1 back-catalogue
+         *  entries, which are guarded by title alone. */
+        String link = &quot;&quot;;
+        String gist = &quot;&quot;;
+        Set&lt;String&gt; gistTokens = new HashSet&lt;String&gt;();
+        long toldAtMs = 0;
+    }
+
+    private final Context ctx;
+    private final List&lt;Entry&gt; known = new ArrayList&lt;Entry&gt;();
+    private final Map&lt;String, Entry&gt; byKey = new HashMap&lt;String, Entry&gt;();
+    private int nextId = 1;
+
+    public Producer(Context ctx) {
+        this.ctx = ctx.getApplicationContext();
+        load();
+    }
+
+    // ------------------------------------------------------------ register
+
+    private File registerFile() {
+        if (KokoroVoice.shelfGranted()) {
+            File dir = KokoroVoice.shelfDir();
+            dir.mkdirs();
+            return new File(dir, &quot;told-register.txt&quot;);
+        }
+        return new File(ctx.getFilesDir(), &quot;told-register.txt&quot;);
+    }
+
+    private void load() {
+        File f = registerFile();
+        if (f.isFile()) {
+            readRegister(f);
+        }
+        mergePrivateRegister(f);
+        if (known.isEmpty()) {
+            convertLegacy();
+        }
+    }
+
+    /**
+     * One register line, either format. v1: &quot;id \t title&quot;.
+     * v2: &quot;id \t title \t link \t toldAtMs \t gist&quot; — the gist
+     * rides last because it is the least controlled field.
+     * Returns null for a line that carries no story.
+     */
+    private static Entry parseLine(String line) {
+        if (line == null) {
+            return null;
+        }
+        String[] parts = line.split(&quot;\t&quot;, 5);
+        if (parts.length &lt; 2) {
+            return null;
+        }
+        Entry e = new Entry();
+        try {
+            e.id = Integer.parseInt(parts[0].trim());
+        } catch (NumberFormatException nfe) {
+            return null;
+        }
+        e.title = parts[1].trim();
+        if (e.title.isEmpty()) {
+            return null;
+        }
+        if (parts.length &gt;= 3) {
+            e.link = parts[2].trim();
+        }
+        if (parts.length &gt;= 4) {
+            try {
+                e.toldAtMs = Long.parseLong(parts[3].trim());
+            } catch (NumberFormatException ignored) {
+                e.toldAtMs = 0;
+            }
+        }
+        if (parts.length &gt;= 5) {
+            e.gist = parts[4].trim();
+        }
+        e.key = titleKey(e.title);
+        e.tokens = tokens(e.key);
+        e.gistTokens = tokens(titleKey(e.gist));
+        e.told = true;
+        return e;
+    }
+
+    private void adopt(Entry e) {
+        known.add(e);
+        byKey.put(e.key, e);
+        if (e.id &gt;= nextId) {
+            nextId = e.id + 1;
+        }
+    }
+
+    /**
+     * Register continuity, hardened (2.1, thing 4b): if the shelf
+     * grant arrived after the station had already written a
+     * register into its private folder, that history moves into
+     * the shelf register on first shelf access — entries the
+     * shelf already knows are skipped (dedupe by normalised
+     * title), an ID already taken by a different story is
+     * renumbered, and the private file is removed so the merge
+     * happens exactly once. One register, on the shelf, from the
+     * station&#x27;s first breath after the grant. 2.3: the merge
+     * parses full v2 lines, so a private history written by 2.3
+     * carries its links, gists and timestamps onto the shelf
+     * with it.
+     */
+    private void mergePrivateRegister(File active) {
+        try {
+            if (!KokoroVoice.shelfGranted()) {
+                return;
+            }
+            File priv = new File(ctx.getFilesDir(), &quot;told-register.txt&quot;);
+            if (!priv.isFile() || priv.equals(active)) {
+                return;
+            }
+            List&lt;Entry&gt; lines = new ArrayList&lt;Entry&gt;();
+            BufferedReader r = new BufferedReader(new FileReader(priv));
+            String line;
+            while ((line = r.readLine()) != null) {
+                Entry e = parseLine(line);
+                if (e != null) {
+                    lines.add(e);
+                }
+            }
+            r.close();
+            for (Entry e : lines) {
+                if (byKey.containsKey(e.key)) {
+                    continue; // the shelf already knows this story
+                }
+                if (e.id &lt;= 0 || idInUse(e.id)) {
+                    e.id = nextId++;
+                } else if (e.id &gt;= nextId) {
+                    nextId = e.id + 1;
+                }
+                adopt(e);
+                appendLine(e);
+            }
+            priv.delete();
+        } catch (Exception ignored) {}
+    }
+
+    private boolean idInUse(int id) {
+        for (Entry e : known) {
+            if (e.id == id) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void readRegister(File f) {
+        try {
+            BufferedReader r = new BufferedReader(new FileReader(f));
+            String line;
+            while ((line = r.readLine()) != null) {
+                Entry e = parseLine(line);
+                if (e != null) {
+                    adopt(e);
+                }
+            }
+            r.close();
+        } catch (Exception ignored) {}
+    }
+
+    /** The 1.1 registry (link/headline lines) becomes ID + title entries. */
+    private void convertLegacy() {
+        try {
+            File legacy = new File(ctx.getFilesDir(), &quot;aired-registry.txt&quot;);
+            if (!legacy.isFile()) {
+                return;
+            }
+            BufferedReader r = new BufferedReader(new FileReader(legacy));
+            String line;
+            List&lt;String&gt; titles = new ArrayList&lt;String&gt;();
+            while ((line = r.readLine()) != null) {
+                String[] parts = line.split(&quot;\t&quot;, 3);
+                if (parts.length == 3 &amp;&amp; &quot;T&quot;.equals(parts[0])) {
+                    titles.add(parts[2]);
+                }
+            }
+            r.close();
+            for (String t : titles) {
+                if (byKey.containsKey(t)) {
+                    continue;
+                }
+                Entry e = new Entry();
+                e.id = nextId++;
+                e.title = t;
+                e.key = t;
+                e.tokens = tokens(t);
+                e.told = true;
+                known.add(e);
+                byKey.put(e.key, e);
+                appendLine(e);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    /** Fields ride one-per-column; control characters never do. */
+    private static String field(String s) {
+        if (s == null) {
+            return &quot;&quot;;
+        }
+        return s.replace(&#x27;\t&#x27;, &#x27; &#x27;).replace(&#x27;\n&#x27;, &#x27; &#x27;).replace(&#x27;\r&#x27;, &#x27; &#x27;)
+                .replaceAll(&quot;\\s+&quot;, &quot; &quot;).trim();
+    }
+
+    private void appendLine(Entry e) {
+        try {
+            FileWriter w = new FileWriter(registerFile(), true);
+            w.write(e.id + &quot;\t&quot; + field(e.title) + &quot;\t&quot; + field(e.link)
+                    + &quot;\t&quot; + e.toldAtMs + &quot;\t&quot; + field(e.gist) + &quot;\n&quot;);
+            w.close();
+        } catch (Exception ignored) {}
+    }
+
+    // ------------------------------------------------------------ title keys
+
+    static String titleKey(String title) {
+        if (title == null) {
+            return &quot;&quot;;
+        }
+        String t = title.toLowerCase()
+                .replaceAll(&quot;[^a-z0-9 ]&quot;, &quot; &quot;)
+                .replaceAll(&quot;\\s+&quot;, &quot; &quot;).trim();
+        if (t.startsWith(&quot;the &quot;)) {
+            t = t.substring(4);
+        }
+        if (t.startsWith(&quot;a &quot;)) {
+            t = t.substring(2);
+        }
+        if (t.startsWith(&quot;an &quot;)) {
+            t = t.substring(3);
+        }
+        return t;
+    }
+
+    static Set&lt;String&gt; tokens(String key) {
+        Set&lt;String&gt; out = new HashSet&lt;String&gt;();
+        for (String w : key.split(&quot; &quot;)) {
+            if (w.length() &gt;= 2 &amp;&amp; !STOP.contains(w)) {
+                out.add(w);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Rule on one candidate. Returns its story ID when it is NEW
+     * (assigning the next number on first sight, and returning the
+     * same number when an accepted-but-untold story is presented
+     * again), or -1 when it has already been told.
+     *
+     * The decision path is the 2.9 law — refusal on proof only,
+     * in order: the book&#x27;s exact title, the book&#x27;s source link.
+     * Past those two checks the candidate is accepted; no
+     * resemblance is measured and no lane is consulted.
+     */
+    public synchronized int validate(Scout.Story st) {
+        String key = titleKey(st.title);
+        Entry exact = byKey.get(key);
+        if (exact != null) {
+            return exact.told ? -1 : exact.id;
+        }
+        // the book: the same item re-found by its source link,
+        // however the feed re-headlines it today
+        String link = st.link == null ? &quot;&quot; : st.link.trim();
+        if (!link.isEmpty()) {
+            for (Entry e : known) {
+                if (e.told &amp;&amp; !e.link.isEmpty() &amp;&amp; e.link.equals(link)) {
+                    return -1;
+                }
+            }
+        }
+        Entry e = new Entry();
+        e.id = nextId++;
+        e.title = st.title;
+        e.key = key;
+        e.tokens = tokens(key);
+        e.link = link;
+        e.gist = st.gist == null ? &quot;&quot; : st.gist;
+        e.gistTokens = tokens(titleKey(e.gist));
+        e.told = false;
+        known.add(e);
+        byKey.put(key, e);
+        return e.id;
+    }
+
+    /** The story has been written for air: its number enters the register. */
+    public synchronized void markTold(int id) {
+        for (Entry e : known) {
+            if (e.id == id) {
+                if (!e.told) {
+                    e.told = true;
+                    // told in this run: the session flag and
+                    // the register timestamp ride along
+                    e.sessionTold = true;
+                    e.toldAtMs = System.currentTimeMillis();
+                    appendLine(e);
+                }
+                return;
+            }
+        }
+    }
+
+    /**
+     * ID + title + told-date triples, in the order told — the
+     * data path of SETUP&#x27;s told-register readout. The date is
+     * formatted for the page (&quot;17 Dec 13:02&quot;); it is empty for
+     * back-catalogue entries, which carry no timestamp.
+     */
+    public synchronized List&lt;String[]&gt; toldList() {
+        List&lt;String[]&gt; out = new ArrayList&lt;String[]&gt;();
+        SimpleDateFormat fmt =
+                new SimpleDateFormat(&quot;d MMM HH:mm&quot;, Locale.US);
+        for (Entry e : known) {
+            if (e.told) {
+                String when = e.toldAtMs &gt; 0
+                        ? fmt.format(new Date(e.toldAtMs)) : &quot;&quot;;
+                out.add(new String[]{String.valueOf(e.id), e.title, when});
+            }
+        }
+        return out;
+    }
+
+    public synchronized int toldCount() {
+        int n = 0;
+        for (Entry e : known) {
+            if (e.told) {
+                n++;
+            }
+        }
+        return n;
+    }
+}
+</pre>
+</body></html>

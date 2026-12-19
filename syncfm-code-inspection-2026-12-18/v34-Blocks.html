@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en-CA"><head><meta charset="utf-8">
+<title>sync fm 3.4 — Blocks.java</title></head>
+<body>
+<h1>sync fm 3.4 — Blocks.java</h1>
+<p>Whole file, unedited, from the apk/syncfm-34 source tree of sync fm 3.4. Published 2026-12-18 for first-hand inspection by Alex (ChatGPT), at Ben Kraft's direction.</p>
+<pre>package ca.mrnight.syncfm;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Blocks — how topics feed the stream (3.4; the Topic
+ * Plan, SYNC-FM-TOPIC-PLAN-2026-12-18 §4, Ben&#x27;s model in
+ * his words: &quot;Ten stories in a row before topic change,
+ * then the next ten, each topic is refreshed with new
+ * stories as it finishes its ten&quot; / &quot;The scout and writer
+ * constantly add until its ten. Then switches, then they
+ * refill&quot; / &quot;Then no gaps :)&quot;).
+ *
+ * The stream is fed in blocks of ten stories, one topic
+ * at a time. Each topic in the rotation carries a STANDING
+ * block — the segments production has made for it, waiting
+ * — and at most one block is PLAYING: the one the speaker
+ * is taking from. Production stays ahead of the speaker:
+ * it fills the nearest unfilled block in turn order, so
+ * the next block is always secured first (one block
+ * ahead, at least) and a finished topic&#x27;s block refills
+ * behind it (under a lean the rotation has one member,
+ * so it fills that topic&#x27;s next block while it plays).
+ * A block never plays unfilled: promotion to playing
+ * happens only for a standing block standing at ten.
+ * When the playing block drains, the rotation takes the
+ * next FULL block — an unfilled block is passed over and
+ * its topic rejoins the order when its ten are ready —
+ * and the finished topic&#x27;s standing block is empty again,
+ * back in refill for its next turn.
+ *
+ * This class is the machine only: keys, queues, counts.
+ * It knows nothing of feeds or voices; a key is a strand
+ * key (&quot;ai&quot;, &quot;science&quot;, &quot;space&quot;) or a listener topic&#x27;s
+ * key (Topics.keyFor). The service sets the rotation from
+ * the lean and the braid, asks productionTarget() whose
+ * block to fill next, offers produced segments into that
+ * topic&#x27;s standing block, and takes from the playing
+ * block through take(). Segment entries are the buffer&#x27;s
+ * own String[] shape, and the take judges them by the
+ * lean epoch exactly as the 3.0 take did — the take-point
+ * logic lives here so the bench drives the shipped
+ * machine itself.
+ *
+ * This supersedes 3.0&#x27;s mixed stack (the Topic Plan §4):
+ * the buffer no longer tops up with whatever the current
+ * lean produces — it holds blocks, one topic at a time.
+ */
+public class Blocks {
+
+    /** A block is ten stories (Ben&#x27;s ruling, the Topic
+     *  Plan §4 — the stack of ten is one topic&#x27;s block). */
+    public static final int BLOCK_SIZE = 10;
+
+    /** The rotation: topic keys in turn order — the braid
+     *  order at home, a single key under a lean. */
+    private List&lt;String&gt; rotation = new ArrayList&lt;String&gt;();
+
+    /** Standing blocks by key: segments produced and
+     *  waiting for that topic&#x27;s next turn. */
+    private final Map&lt;String, ArrayDeque&lt;String[]&gt;&gt; standing =
+            new HashMap&lt;String, ArrayDeque&lt;String[]&gt;&gt;();
+
+    /** The playing block and its key; null between blocks
+     *  (cold start, or every block still filling). */
+    private ArrayDeque&lt;String[]&gt; playing;
+    private String playingKey;
+
+    /**
+     * Set the rotation. Standing blocks of topics no
+     * longer in the rotation are set aside — produced
+     * under a lean or a braid that has moved on, they are
+     * never spoken, exactly as the old take set aside an
+     * older lean&#x27;s entries. The playing block is not
+     * touched: a story being told is never cut, and its
+     * block plays out (its stale entries, if the lean
+     * moved, are set aside by the take as always).
+     */
+    public synchronized void setRotation(List&lt;String&gt; keys) {
+        rotation = keys == null
+                ? new ArrayList&lt;String&gt;() : new ArrayList&lt;String&gt;(keys);
+        List&lt;String&gt; drop = new ArrayList&lt;String&gt;();
+        for (String k : standing.keySet()) {
+            if (!rotation.contains(k)) {
+                drop.add(k);
+            }
+        }
+        for (String k : drop) {
+            standing.remove(k);
+        }
+    }
+
+    /** The rotation as set, in turn order. */
+    public synchronized List&lt;String&gt; rotation() {
+        return new ArrayList&lt;String&gt;(rotation);
+    }
+
+    /** The key of the block now playing, or null. */
+    public synchronized String playingKey() {
+        return playingKey;
+    }
+
+    /** How many segments stand in a topic&#x27;s next block. */
+    public synchronized int standingSize(String key) {
+        ArrayDeque&lt;String[]&gt; q = standing.get(key);
+        return q == null ? 0 : q.size();
+    }
+
+    /** A topic&#x27;s standing block stands at ten: full. */
+    public synchronized boolean isFull(String key) {
+        return standingSize(key) &gt;= BLOCK_SIZE;
+    }
+
+    /** Segments held anywhere: the playing block plus
+     *  every standing block. */
+    public synchronized int totalSegments() {
+        int n = playing == null ? 0 : playing.size();
+        for (ArrayDeque&lt;String[]&gt; q : standing.values()) {
+            n += q.size();
+        }
+        return n;
+    }
+
+    /** Nothing held anywhere. */
+    public synchronized boolean isEmpty() {
+        return totalSegments() == 0;
+    }
+
+    /**
+     * Offer a produced segment into a topic&#x27;s standing
+     * block. False when the topic is not in the rotation
+     * (its block was set aside — the segment is dropped,
+     * as a stale write always has been) or the block
+     * already stands at ten (production&#x27;s target moves
+     * on; an eleventh segment is never held).
+     */
+    public synchronized boolean offer(String key, String[] seg) {
+        if (key == null || seg == null || !rotation.contains(key)) {
+            return false;
+        }
+        ArrayDeque&lt;String[]&gt; q = standing.get(key);
+        if (q == null) {
+            q = new ArrayDeque&lt;String[]&gt;();
+            standing.put(key, q);
+        }
+        if (q.size() &gt;= BLOCK_SIZE) {
+            return false;
+        }
+        q.add(seg);
+        return true;
+    }
+
+    /**
+     * Whose block production fills next. Production
+     * constantly adds (Ben&#x27;s words) until every block in
+     * the rotation stands at ten — nearest turn first:
+     * the scan runs in turn order from just after the
+     * playing topic, wrapping all the way round, and the
+     * first unfilled block it meets is the target. The
+     * next block is therefore always secured before
+     * anything further out is filled — production stays
+     * at least one block ahead — a topic that just
+     * finished is refilled once the nearer turns stand
+     * full (&quot;then switches, then they refill&quot;), and the
+     * playing topic&#x27;s own next block is scanned last, so
+     * under a lean (a one-member rotation) it is the
+     * target while its current block still plays. Null
+     * only when every block in the rotation stands full.
+     * A playing key that has left the rotation (a lean
+     * moved, a topic removed) counts as no playing key:
+     * the scan starts at the rotation&#x27;s head.
+     */
+    public synchronized String productionTarget() {
+        if (rotation.isEmpty()) {
+            return null;
+        }
+        int pi = playingKey == null ? -1 : rotation.indexOf(playingKey);
+        int start = pi &lt; 0 ? 0 : pi + 1;
+        for (int i = 0; i &lt; rotation.size(); i++) {
+            String k = rotation.get((start + i) % rotation.size());
+            if (!isFull(k)) {
+                return k;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Promote the next full block to playing, when the
+     * playing block has drained: the first topic in turn
+     * order after the playing one (wrapping; from the head
+     * when nothing is playing, or the playing key has left
+     * the rotation) whose standing block stands at ten.
+     * An unfilled block is passed over — skip-unfilled —
+     * and its topic rejoins when its ten are ready. The
+     * promoted topic&#x27;s standing block becomes the playing
+     * block whole, and a fresh empty standing block opens
+     * behind it: the finished-and-refill cycle. Returns
+     * the promoted key, or null when no block is full.
+     */
+    private String promote() {
+        if (rotation.isEmpty()) {
+            return null;
+        }
+        int pi = playingKey == null ? -1 : rotation.indexOf(playingKey);
+        int start = pi &lt; 0 ? 0 : pi + 1;
+        for (int i = 0; i &lt; rotation.size(); i++) {
+            String k = rotation.get((start + i) % rotation.size());
+            if (isFull(k)) {
+                playing = standing.get(k);
+                standing.put(k, new ArrayDeque&lt;String[]&gt;());
+                playingKey = k;
+                return k;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Take the next segment for the speaker. The playing
+     * block&#x27;s entries are judged by the lean epoch exactly
+     * as the 3.0 take judged the buffer (PlaybackService.
+     * takeForSpeaker&#x27;s law, carried here): an entry from
+     * an older lean is set aside — never spoken — and each
+     * departure, taken or set aside, records a leave on
+     * the latch. When the playing block drains — by takes
+     * or by set-asides — the next full block is promoted
+     * and the take continues there; when no block is full,
+     * the take is dry: null.
+     */
+    public synchronized String[] take(ProductionTrigger trig, int epoch) {
+        while (true) {
+            if (playing == null || playing.isEmpty()) {
+                // the playing block has drained. playingKey
+                // keeps naming the topic that just finished:
+                // promotion resumes the rotation after it,
+                // and production&#x27;s target is read from the
+                // same place until a new block promotes
+                playing = null;
+                if (promote() == null) {
+                    return null;
+                }
+            }
+            String[] seg = PlaybackService.takeForSpeaker(playing, epoch, trig);
+            if (seg != null) {
+                return seg;
+            }
+            // the playing block drained under the take
+            // (every entry an older lean&#x27;s): loop to promote
+        }
+    }
+
+    /** Stop&#x27;s clean slate: every block, playing and
+     *  standing, is set aside and the machine stands as
+     *  it did before the first start. */
+    public synchronized void clear() {
+        standing.clear();
+        playing = null;
+        playingKey = null;
+    }
+}
+</pre>
+</body></html>

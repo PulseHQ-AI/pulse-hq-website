@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en-CA"><head><meta charset="utf-8">
+<title>sync fm 3.5 — Topics.java</title></head>
+<body>
+<h1>sync fm 3.5 — Topics.java</h1>
+<p>Whole file, unedited, from the apk/syncfm-35 source tree of sync fm 3.5. Published 2026-12-18 for first-hand inspection by Alex (ChatGPT), at Ben Kraft's direction.</p>
+<pre>package ca.mrnight.syncfm;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileReader;
+import java.io.FileWriter;
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The listener&#x27;s own topics (3.2 — Ben&#x27;s correction, standing
+ * since 2026-12-17: a topics manager means the listener can
+ * add their own topics, not the on/off toggles that shipped;
+ * called up 2026-12-18 and shaped by his ruling, verbatim:
+ * &quot;No changes to mechanics. They act the same as current
+ * tags.&quot; SYNC-FM-3.2-TOPICS-SCOPE-2026-12-18).
+ *
+ * A custom topic is a strand in the existing machinery,
+ * nothing new invented for it: a name and a list of feeds,
+ * exactly as a built-in tag carries its feeds. The topics
+ * live on the shared shelf, beside the register and the
+ * programme file, so they survive the fresh-install
+ * delivery rule: topics.txt in the syncfm-shelf folder,
+ * one line per feed —
+ *
+ *   name &amp;lt;TAB&amp;gt; feed URL
+ *
+ * The same name on several lines is one topic with several
+ * feeds. Malformed lines are ignored; a missing file means
+ * no custom topics. The file is read when the engine starts
+ * and when the drawer opens, so an edit lands without a
+ * reinstall (the load below is cached on the file&#x27;s stamp,
+ * so the per-cycle read costs a stat, not a parse).
+ *
+ * A custom topic&#x27;s identity is its NAME: a lean into it is
+ * keyed by the name and persists by name across restarts,
+ * and a name that no longer exists falls back to SYNC.
+ * The pure seams (parse, serialize, the list surgery,
+ * the registration&#x27;s table and filter) are package-visible
+ * statics so the bench drives the shipped logic itself.
+ *
+ * 3.3 — name-only topics (Ben&#x27;s ruling, 2026-12-18 14:12:
+ * &quot;Name only would be ideal lol — especially once we&#x27;re
+ * selling the app&quot;; SYNC-FM-3.3-NAME-ONLY-SCOPE-2026-12-18).
+ * A listener cannot be asked for RSS plumbing, so the add
+ * form takes a name and nothing else. A topic added by
+ * name alone carries a bare line in topics.txt — just the
+ * name. (3.3 stood a constructed news-search feed in its
+ * table; Ben killed that design the same day — &quot;That&#x27;s
+ * not going to work&quot; — and 3.5 replaces it, below.)
+ *
+ * 3.5 — the Topic Identity Plan
+ * (SYNC-FM-TOPIC-IDENTITY-PLAN-2026-12-18; Ben&#x27;s law:
+ * &quot;Every new topic needs to be treated exactly the same&quot;
+ * as the existing three, and the stock three will one
+ * day be removed, leaving the station on user input
+ * alone). This class is now the REGISTRATION surface and
+ * the persistence: the shelf file stands as it always
+ * has, and each topic in it registers as a strand in the
+ * Scout&#x27;s one registry — a topic with feeds of its own
+ * registers those feeds as its table, unfiltered (his
+ * chosen feeds are the topic); a bare name registers the
+ * whole verified catalogue as its table, with its own
+ * name as the filter. The constructed search feed is
+ * deleted outright, and the catalogue stands in its
+ * place. The separate species&#x27; seams (the prefixed
+ * braid keys, lean resolution against this table) are
+ * gone with it: the braid&#x27;s order and the lean&#x27;s
+ * resolution are the registry&#x27;s, by name.
+ */
+public class Topics {
+
+    /** One custom topic: a name, its explicit feeds as
+     *  {source label, URL} pairs in file order — the same
+     *  shape the Scout&#x27;s diet carries for a built-in tag —
+     *  and a nameOnly flag: the topic carries a bare line
+     *  in the file (3.3&#x27;s name-only add). What the topic
+     *  REGISTERS as is tableFor/filterFor&#x27;s word, below. */
+    public static class Topic {
+        public final String name;
+        public final List&lt;String[]&gt; feeds = new ArrayList&lt;String[]&gt;();
+        public boolean nameOnly = false;
+
+        Topic(String name) {
+            this.name = name;
+        }
+
+        /** The topic&#x27;s own feeds as the Scout&#x27;s table
+         *  shape: {source, url} rows, the explicit feeds in
+         *  file order. A name-only topic&#x27;s own table is
+         *  empty — the catalogue stands in for it at
+         *  registration, not here. */
+        public String[][] feedTable() {
+            List&lt;String[]&gt; rows =
+                    new ArrayList&lt;String[]&gt;(feeds);
+            return rows.toArray(new String[rows.size()][]);
+        }
+    }
+
+    // ------------------------------------------------------------ registration
+
+    /**
+     * The feed table a topic registers with (3.5 — the
+     * Identity Plan §2): its own feeds when it has any —
+     * his chosen feeds are the topic — and the whole
+     * verified catalogue when it has none.
+     */
+    static String[][] tableFor(Topic t) {
+        if (t == null) {
+            return new String[0][];
+        }
+        if (!t.feeds.isEmpty()) {
+            return t.feedTable();
+        }
+        return Scout.CATALOGUE;
+    }
+
+    /**
+     * The filter a topic registers with: none when it has
+     * feeds of its own (they are its curation, as a
+     * built-in&#x27;s diet is its), and its own name when the
+     * catalogue is its table — the name is what makes the
+     * catalogue&#x27;s stories ITS stories.
+     */
+    static String filterFor(Topic t) {
+        if (t == null || !t.feeds.isEmpty()) {
+            return null;
+        }
+        return t.name;
+    }
+
+    /** The names this class has stood in the registry —
+     *  a sync takes exactly these back out before standing
+     *  the current table in, so a removed or renamed topic
+     *  leaves no ghost strand behind. */
+    private static final List&lt;String&gt; syncedNames =
+            new ArrayList&lt;String&gt;();
+
+    /**
+     * Stand a topics table in the Scout&#x27;s registry (3.5):
+     * the previously synced topics come out, and each
+     * topic in the table registers in file order, after
+     * the built-ins — the braid&#x27;s standing order falls out
+     * of the registration order itself. Called by the
+     * service on every cycle, off the same fresh load it
+     * has always read, so a drawer edit or a hand edit
+     * lands on the next cycle. Package-visible so the
+     * bench drives the shipped sync itself.
+     */
+    public static synchronized void syncRegistry(List&lt;Topic&gt; topics) {
+        for (String n : syncedNames) {
+            Scout.unregister(n);
+        }
+        syncedNames.clear();
+        if (topics == null) {
+            return;
+        }
+        for (Topic t : topics) {
+            Scout.register(t.name, tableFor(t), filterFor(t));
+            syncedNames.add(t.name);
+        }
+    }
+
+    // ------------------------------------------------------------ the file
+
+    static File topicsFile() {
+        return new File(KokoroVoice.shelfDir(), &quot;topics.txt&quot;);
+    }
+
+    private static List&lt;Topic&gt; cache;
+    private static long cacheStamp = -1L;
+    private static long cacheLength = -1L;
+
+    /**
+     * The custom topics, in shelf-file order. No shelf grant,
+     * or no file, means none — the station runs exactly as it
+     * did before this class existed. Cached on the file&#x27;s
+     * modification stamp and length; the drawer&#x27;s own writes
+     * invalidate the cache, and an outside edit (Ben editing
+     * topics.txt in his file manager) lands at the next read
+     * whose stamp has moved.
+     */
+    public static synchronized List&lt;Topic&gt; load() {
+        if (!KokoroVoice.shelfGranted()) {
+            cache = null;
+            cacheStamp = -1L;
+            cacheLength = -1L;
+            return new ArrayList&lt;Topic&gt;();
+        }
+        File f = topicsFile();
+        if (!f.isFile()) {
+            cache = null;
+            cacheStamp = -1L;
+            cacheLength = -1L;
+            return new ArrayList&lt;Topic&gt;();
+        }
+        long stamp = f.lastModified();
+        long len = f.length();
+        if (cache != null &amp;&amp; stamp == cacheStamp &amp;&amp; len == cacheLength) {
+            return cache;
+        }
+        List&lt;Topic&gt; parsed = new ArrayList&lt;Topic&gt;();
+        try {
+            BufferedReader r = new BufferedReader(new FileReader(f));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = r.readLine()) != null) {
+                sb.append(line).append(&#x27;\n&#x27;);
+            }
+            r.close();
+            parsed = parse(sb.toString());
+        } catch (Exception ignored) {}
+        cache = parsed;
+        cacheStamp = stamp;
+        cacheLength = len;
+        return cache;
+    }
+
+    /** Write the whole table back to the shelf, in
+     *  serialize&#x27;s shape. False when the shelf is not
+     *  linked or the write fails — the caller says so
+     *  rather than pretending. */
+    private static synchronized boolean store(List&lt;Topic&gt; topics) {
+        if (!KokoroVoice.shelfGranted()) {
+            return false;
+        }
+        try {
+            File dir = KokoroVoice.shelfDir();
+            dir.mkdirs();
+            FileWriter w = new FileWriter(topicsFile(), false);
+            w.write(serialize(topics));
+            w.close();
+            cache = null;
+            cacheStamp = -1L;
+            cacheLength = -1L;
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Add one feed under a name (a new topic when the name is
+     *  new). True when the shelf took the write. */
+    public static boolean addFeed(String name, String url) {
+        List&lt;Topic&gt; topics = loadFresh();
+        if (!addFeedTo(topics, name, url)) {
+            return false;
+        }
+        return store(topics);
+    }
+
+    /** Add a topic by name alone (3.3): one bare line in
+     *  topics.txt; at registration the catalogue stands in
+     *  for its table, its name the filter (3.5).
+     *  True when the shelf took the write. The drawer&#x27;s
+     *  no-op law — a name that already exists adds nothing —
+     *  is the drawer&#x27;s to state; this seam is idempotent:
+     *  a topic that already carries a bare line gains
+     *  nothing twice. */
+    public static boolean addNameOnly(String name) {
+        List&lt;Topic&gt; topics = loadFresh();
+        if (!addNameOnlyTo(topics, name)) {
+            return false;
+        }
+        return store(topics);
+    }
+
+    /** Remove a topic and all its feeds. True when the shelf
+     *  took the write. */
+    public static boolean removeTopic(String name) {
+        List&lt;Topic&gt; topics = loadFresh();
+        if (removeFrom(topics, name) == null) {
+            return false;
+        }
+        return store(topics);
+    }
+
+    /** A read that bypasses the cache: the table a write is
+     *  about to mutate must be the file&#x27;s current truth. */
+    private static List&lt;Topic&gt; loadFresh() {
+        cache = null;
+        cacheStamp = -1L;
+        cacheLength = -1L;
+        return load();
+    }
+
+    // ------------------------------------------------------------ pure seams
+
+    /** Field hygiene, the register&#x27;s rule: control characters
+     *  never ride in a field. */
+    static String cleanName(String s) {
+        if (s == null) {
+            return &quot;&quot;;
+        }
+        return s.replace(&#x27;\t&#x27;, &#x27; &#x27;).replace(&#x27;\n&#x27;, &#x27; &#x27;).replace(&#x27;\r&#x27;, &#x27; &#x27;)
+                .replaceAll(&quot;\\s+&quot;, &quot; &quot;).trim();
+    }
+
+    /** A feed link the Scout can fetch: an http(s) URL with
+     *  something after the scheme. Anything else is a
+     *  malformed line and is ignored, at parse and at add. */
+    static boolean isFeedUrl(String url) {
+        if (url == null) {
+            return false;
+        }
+        String u = url.trim();
+        return (u.startsWith(&quot;http://&quot;) &amp;&amp; u.length() &gt; 10)
+                || (u.startsWith(&quot;https://&quot;) &amp;&amp; u.length() &gt; 11);
+    }
+
+    /** A feed&#x27;s source label — the per-source pile cap counts
+     *  by it, as it counts a built-in feed by its publisher.
+     *  For a listener&#x27;s feed the label is the host, minus
+     *  &quot;www.&quot;; an unparseable URL labels itself. */
+    static String sourceLabel(String url) {
+        try {
+            String host = new URI(url.trim()).getHost();
+            if (host != null &amp;&amp; host.length() &gt; 0) {
+                return host.startsWith(&quot;www.&quot;) ? host.substring(4) : host;
+            }
+        } catch (Exception ignored) {}
+        return url == null ? &quot;&quot; : url.trim();
+    }
+
+    /**
+     * A name is refused when it would impersonate a built-in:
+     * equal (case aside) to a strand key, a dial stop label,
+     * or SYNC. The drawer says why; a hand-edited file line
+     * carrying such a name is ignored at parse, like any
+     * malformed line.
+     */
+    static boolean nameClashes(String name) {
+        String n = cleanName(name);
+        if (n.isEmpty()) {
+            return true;
+        }
+        for (String s : Scout.STRANDS) {
+            if (s.equalsIgnoreCase(n)) {
+                return true;
+            }
+        }
+        for (String s : StationState.DIAL_STOPS) {
+            if (s.equalsIgnoreCase(n)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Parse topics.txt. Two kinds of line: name TAB url —
+     * an explicit feed, as 3.2 built it — and, since 3.3, a
+     * bare line holding just a name: a name-only topic,
+     * which registers the catalogue at sync time (3.5).
+     * Blank lines
+     * are ignored; an explicit-feed line carrying an empty
+     * or clashing name or no fetchable URL is ignored; a
+     * bare line carrying an empty or clashing name is
+     * ignored. The same name (exact, after cleaning) on
+     * several lines is one topic, in first-appearance
+     * order; a repeated identical feed line is kept once,
+     * and a repeated bare line is kept once.
+     */
+    static List&lt;Topic&gt; parse(String text) {
+        List&lt;Topic&gt; out = new ArrayList&lt;Topic&gt;();
+        if (text == null) {
+            return out;
+        }
+        for (String raw : text.split(&quot;\n&quot;)) {
+            String line = raw.replace(&quot;\r&quot;, &quot;&quot;);
+            int tab = line.indexOf(&#x27;\t&#x27;);
+            if (tab &lt; 0) {
+                // a bare line: just a name (3.3)
+                String name = cleanName(line);
+                if (name.isEmpty() || nameClashes(name)) {
+                    continue;
+                }
+                Topic t = findIn(out, name);
+                if (t == null) {
+                    t = new Topic(name);
+                    out.add(t);
+                }
+                t.nameOnly = true;
+                continue;
+            }
+            String name = cleanName(line.substring(0, tab));
+            String url = line.substring(tab + 1).trim();
+            if (name.isEmpty() || nameClashes(name) || !isFeedUrl(url)) {
+                continue;
+            }
+            Topic t = findIn(out, name);
+            if (t == null) {
+                t = new Topic(name);
+                out.add(t);
+            }
+            boolean dup = false;
+            for (String[] f : t.feeds) {
+                if (f[1].equals(url)) {
+                    dup = true;
+                    break;
+                }
+            }
+            if (!dup) {
+                t.feeds.add(new String[]{sourceLabel(url), url});
+            }
+        }
+        return out;
+    }
+
+    /** The file&#x27;s text for a table: for each topic, its
+     *  bare line first when it is name-only, then one line
+     *  per explicit feed. */
+    static String serialize(List&lt;Topic&gt; topics) {
+        StringBuilder sb = new StringBuilder();
+        for (Topic t : topics) {
+            if (t.nameOnly) {
+                sb.append(t.name).append(&#x27;\n&#x27;);
+            }
+            for (String[] f : t.feeds) {
+                sb.append(t.name).append(&#x27;\t&#x27;).append(f[1]).append(&#x27;\n&#x27;);
+            }
+        }
+        return sb.toString();
+    }
+
+    /** The topic carrying this exact name, or null. */
+    static Topic findIn(List&lt;Topic&gt; topics, String name) {
+        if (topics == null || name == null) {
+            return null;
+        }
+        for (Topic t : topics) {
+            if (t.name.equals(name)) {
+                return t;
+            }
+        }
+        return null;
+    }
+
+    /** Add a feed under a name in a table (new topic when the
+     *  name is new). False when the name or URL is not one
+     *  the file could carry. A feed the topic already has is
+     *  a no-op success — it is already there. */
+    static boolean addFeedTo(List&lt;Topic&gt; topics, String name, String url) {
+        String n = cleanName(name);
+        String u = url == null ? &quot;&quot; : url.trim();
+        if (n.isEmpty() || nameClashes(n) || !isFeedUrl(u)) {
+            return false;
+        }
+        Topic t = findIn(topics, n);
+        if (t == null) {
+            t = new Topic(n);
+            topics.add(t);
+        }
+        for (String[] f : t.feeds) {
+            if (f[1].equals(u)) {
+                return true;
+            }
+        }
+        t.feeds.add(new String[]{sourceLabel(u), u});
+        return true;
+    }
+
+    /** Stand a bare line under a name in a table (3.3): a
+     *  new topic when the name is new; an explicit topic
+     *  carrying both kinds of line is a mixed topic (it
+     *  registers its feeds — tableFor&#x27;s word); a topic
+     *  already carrying a bare line gains nothing twice.
+     *  False when the name is not one the file could
+     *  carry. */
+    static boolean addNameOnlyTo(List&lt;Topic&gt; topics, String name) {
+        String n = cleanName(name);
+        if (n.isEmpty() || nameClashes(n)) {
+            return false;
+        }
+        Topic t = findIn(topics, n);
+        if (t == null) {
+            t = new Topic(n);
+            topics.add(t);
+        }
+        t.nameOnly = true;
+        return true;
+    }
+
+    /** Remove a topic from a table; the removed topic, or
+     *  null when it was not there. */
+    static Topic removeFrom(List&lt;Topic&gt; topics, String name) {
+        for (int i = 0; i &lt; topics.size(); i++) {
+            if (topics.get(i).name.equals(name)) {
+                return topics.remove(i);
+            }
+        }
+        return null;
+    }
+}
+</pre>
+</body></html>
